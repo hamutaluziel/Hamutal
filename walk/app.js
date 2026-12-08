@@ -1,0 +1,624 @@
+'use strict';
+/* Walking-route builder: distance-targeted foot routes that prefer quiet/green ways
+   and avoid streets walked recently. Routing: OpenRouteService (foot-walking). */
+
+// ---------- storage ----------
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('walk.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('walk.' + k, JSON.stringify(v)); } catch (e) { console.warn(e); } },
+};
+const settings = Object.assign({ orsKey: '', home: null, km: 8, green: 1 }, store.get('settings', {}));
+const saveSettings = () => store.set('settings', settings);
+let history = store.get('history', []); // [{t, km, pts:[[lat,lng],...]}]
+const HIST_MAX = 40;
+
+// ---------- geometry ----------
+const LAT0 = 32.11, LNG0 = 34.80;
+const KX = 111320 * Math.cos(LAT0 * Math.PI / 180), KY = 110540;
+const toXY = p => ({ x: (p.lng - LNG0) * KX, y: (p.lat - LAT0) * KY });
+const toLL = q => ({ lat: q.y / KY + LAT0, lng: q.x / KX + LNG0 });
+const dXY = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const dist = (a, b) => dXY(toXY(a), toXY(b));
+const polyLen = pts => { let s = 0; for (let i = 1; i < pts.length; i++) s += dist(pts[i - 1], pts[i]); return s; };
+
+function resample(pts, step) {
+  const out = [];
+  if (!pts.length) return out;
+  const xy = pts.map(toXY);
+  out.push(xy[0]);
+  let carry = 0;
+  for (let i = 1; i < xy.length; i++) {
+    const a = xy[i - 1], b = xy[i], L = dXY(a, b);
+    let t = step - carry;
+    while (t <= L) { out.push({ x: a.x + (b.x - a.x) * t / L, y: a.y + (b.y - a.y) * t / L }); t += step; }
+    carry = L - (t - step);
+  }
+  return out;
+}
+const CELL = 25;
+const cellKey = q => Math.floor(q.x / CELL) + ',' + Math.floor(q.y / CELL);
+function cellsNear(q) {
+  const cx = Math.floor(q.x / CELL), cy = Math.floor(q.y / CELL), r = [];
+  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) r.push((cx + i) + ',' + (cy + j));
+  return r;
+}
+function cellSet(ptsList) {
+  const s = new Set();
+  for (const pts of ptsList) for (const q of resample(pts, 15)) s.add(cellKey(q));
+  return s;
+}
+function overlapWith(samples, set) {
+  if (!samples.length || !set.size) return 0;
+  let hit = 0;
+  for (const q of samples) if (cellsNear(q).some(k => set.has(k))) hit++;
+  return hit / samples.length;
+}
+function selfOverlap(samples) {
+  // share of the route that walks over a part of itself walked >150 m earlier (out-and-back spurs)
+  const seen = new Map(); let hit = 0;
+  samples.forEach((q, i) => {
+    if (cellsNear(q).some(k => seen.has(k) && i - seen.get(k) > 8)) hit++;
+    const k = cellKey(q); if (!seen.has(k)) seen.set(k, i);
+  });
+  return samples.length ? hit / samples.length : 0;
+}
+
+// seeded random, so each candidate keeps its shape across distance-correction passes
+function rng(seed) { let s = seed >>> 0 || 1; return () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296; }
+
+/* Waypoints for one candidate shape whose straight-line polyline (S → wps → E) is about `target` m.
+   Loop (S≈E): an ellipse through S. Otherwise: a circular arc from S to E bulging to one side. */
+function shapeWaypoints(S, E, target, shape) {
+  const s = toXY(S), e = toXY(E);
+  const c = dXY(s, e);
+  const r = rng(shape.seed);
+  const jit = Array.from({ length: shape.m }, () => ({ a: r() * Math.PI * 2, f: r() * shape.jitter }));
+  const build = (param) => {
+    let wps;
+    if (c < 120) {
+      const R = param, u = { x: Math.cos(shape.angle), y: Math.sin(shape.angle) }, v = { x: -u.y, y: u.x };
+      const a = R, b = R * shape.aspect;
+      const C = { x: s.x + a * u.x, y: s.y + a * u.y };
+      wps = [];
+      for (let k = 1; k <= shape.m; k++) {
+        const th = Math.PI + shape.dir * k * 2 * Math.PI / (shape.m + 1);
+        wps.push({ x: C.x + a * Math.cos(th) * u.x + b * Math.sin(th) * v.x, y: C.y + a * Math.cos(th) * u.y + b * Math.sin(th) * v.y });
+      }
+      wps = wps.map((w, i) => ({ x: w.x + Math.cos(jit[i].a) * jit[i].f * R, y: w.y + Math.sin(jit[i].a) * jit[i].f * R }));
+    } else {
+      const t = param; // signed offset of the circle centre from the chord midpoint
+      const M = { x: (s.x + e.x) / 2, y: (s.y + e.y) / 2 };
+      const n = { x: -(e.y - s.y) / c * shape.side, y: (e.x - s.x) / c * shape.side };
+      const C = { x: M.x + n.x * t, y: M.y + n.y * t };
+      const R = Math.hypot(c / 2, t);
+      const aS = Math.atan2(s.y - C.y, s.x - C.x), aE = Math.atan2(e.y - C.y, e.x - C.x), aM = Math.atan2(n.y, n.x);
+      const norm = x => ((x % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+      const dM = norm(aM - aS), dE = norm(aE - aS);
+      const sweep = dM < dE ? dE : -(2 * Math.PI - dE);
+      wps = [];
+      for (let k = 1; k <= shape.m; k++) {
+        const a = aS + sweep * k / (shape.m + 1);
+        wps.push({ x: C.x + R * Math.cos(a), y: C.y + R * Math.sin(a) });
+      }
+      const amp = Math.min(R, R + t + c * 0.15); // wobble relative to how far the arc bulges, not the (possibly huge) radius
+      wps = wps.map((w, i) => ({ x: w.x + Math.cos(jit[i].a) * jit[i].f * amp, y: w.y + Math.sin(jit[i].a) * jit[i].f * amp }));
+    }
+    return wps;
+  };
+  const lenOf = p => { const w = build(p); const all = [s, ...w, e]; let L = 0; for (let i = 1; i < all.length; i++) L += dXY(all[i - 1], all[i]); return L; };
+  let lo, hi;
+  if (c < 120) { lo = 1; hi = target; } else { lo = -50 * c; hi = c; while (lenOf(hi) < target && hi < 1e6) hi *= 2; }
+  for (let i = 0; i < 50; i++) { const mid = (lo + hi) / 2; if (lenOf(mid) < target) lo = mid; else hi = mid; }
+  return build((lo + hi) / 2).map(toLL);
+}
+
+// ---------- OpenRouteService ----------
+const ORS = 'https://api.openrouteservice.org';
+let orsLite = false; // set if the account rejects weightings / extra_info
+class UserError extends Error {}
+
+async function orsRoute(pts, bigRadius) {
+  if (!settings.orsKey) throw new UserError('צריך להכניס מפתח OpenRouteService בהגדרות (⚙︎).');
+  const body = {
+    coordinates: pts.map(p => [+p.lng.toFixed(6), +p.lat.toFixed(6)]),
+    instructions: false, preference: 'recommended',
+    radiuses: pts.map((_, i) => (i === 0 || i === pts.length - 1) ? 300 : (bigRadius ? 1500 : 400)),
+  };
+  if (!orsLite) {
+    body.extra_info = ['waytype', 'green', 'noise'];
+    if (settings.green > 0) body.options = { profile_params: { weightings: { green: settings.green, quiet: settings.green } } };
+  }
+  let res;
+  try {
+    res = await fetch(ORS + '/v2/directions/foot-walking/geojson', {
+      method: 'POST',
+      headers: { 'Authorization': settings.orsKey, 'Content-Type': 'application/json', 'Accept': 'application/geo+json, application/json' },
+      body: JSON.stringify(body),
+    });
+  } catch { throw new UserError('אין חיבור לשירות הניווט. בדקי שיש אינטרנט.'); }
+  if (res.ok) {
+    const j = await res.json();
+    const f = j.features[0];
+    return { coords: f.geometry.coordinates.map(c => ({ lat: c[1], lng: c[0] })), dist: f.properties.summary.distance, extras: f.properties.extras || {} };
+  }
+  const err = await res.json().catch(() => ({}));
+  const code = err.error && err.error.code;
+  if (res.status === 401 || res.status === 403) throw new UserError('המפתח של OpenRouteService לא תקין. בדקי אותו בהגדרות.');
+  if (res.status === 429) throw new UserError('הגעת למכסת הבקשות של OpenRouteService לדקה/ליום. נסי שוב עוד דקה.');
+  if (code === 2010 && !bigRadius) return orsRoute(pts, true);
+  if (!orsLite && res.status === 400 && code !== 2010 && code !== 2004) { orsLite = true; return orsRoute(pts, bigRadius); }
+  const e = new Error((err.error && err.error.message) || ('ORS ' + res.status)); e.code = code; throw e;
+}
+
+// ---------- geocoding ----------
+const TA_VIEWBOX = '34.74,32.16,34.90,32.03';
+async function geocode(q, near) {
+  const out = [];
+  const tryNominatim = async (text) => {
+    const u = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&countrycodes=il&accept-language=he&viewbox=' + TA_VIEWBOX + '&q=' + encodeURIComponent(text);
+    const r = await fetch(u); if (!r.ok) return [];
+    return (await r.json()).map(x => ({ label: x.display_name.split(',').slice(0, 3).join(','), lat: +x.lat, lng: +x.lon }));
+  };
+  const tryOrs = async (text) => {
+    if (!settings.orsKey) return [];
+    const f = near || { lat: 32.115, lng: 34.815 };
+    const u = ORS + '/geocode/search?api_key=' + encodeURIComponent(settings.orsKey) + '&size=6&boundary.country=IL&focus.point.lat=' + f.lat + '&focus.point.lon=' + f.lng + '&text=' + encodeURIComponent(text);
+    const r = await fetch(u); if (!r.ok) return [];
+    return (await r.json()).features.map(x => ({ label: x.properties.label, lat: x.geometry.coordinates[1], lng: x.geometry.coordinates[0] }));
+  };
+  const hasCity = /תל.?אביב|tel.?aviv|רמת.?גן|הרצליה|גבעתיים|בני.?ברק|רמת.?השרון/i.test(q);
+  for (const fn of [
+    () => tryNominatim(hasCity ? q : q + ', תל אביב'),
+    () => tryOrs(hasCity ? q : q + ', תל אביב'),
+    () => tryNominatim(q),
+  ]) {
+    try { const r = await fn(); if (r.length) { out.push(...r); break; } } catch (e) { console.warn(e); }
+  }
+  return out;
+}
+
+// ---------- route building ----------
+function extrasSummary(extras, key, valueMap) {
+  const s = extras[key] && extras[key].summary; if (!s) return null;
+  let tot = 0, w = 0;
+  for (const it of s) { const v = valueMap ? valueMap(it.value) : it.value; tot += v * it.amount; w += it.amount; }
+  return w ? tot / w : null;
+}
+const PATH_TYPES = new Set([4, 5, 6, 7, 8]); // path, track, cycleway, footway, steps
+
+function scoreRoute(r, target, histSet, shownSet) {
+  const samples = resample(r.coords, 20);
+  r.samples = samples;
+  r.newShare = 1 - overlapWith(samples, histSet);
+  r.shownShare = overlapWith(samples, shownSet);
+  r.spur = selfOverlap(samples);
+  r.green = extrasSummary(r.extras, 'green');            // 0..10
+  r.noise = extrasSummary(r.extras, 'noise');            // 0..10
+  r.paths = extrasSummary(r.extras, 'waytype', v => PATH_TYPES.has(v) ? 1 : 0); // 0..1
+  const err = Math.abs(r.dist - target) / target;
+  r.score = err * 6 + (1 - r.newShare) * 1.2 + r.shownShare * 1.5 + r.spur * 1.0
+    - (r.green != null ? r.green / 10 * 0.35 : 0) + (r.noise != null ? r.noise / 10 * 0.25 : 0) - (r.paths != null ? r.paths * 0.3 : 0);
+  return r;
+}
+
+function makeShapes(S, E, n, salt) {
+  const loop = dist(S, E) < 120, shapes = [];
+  const base = Math.random() * Math.PI * 2;
+  for (let i = 0; i < n; i++) {
+    const seed = (Date.now() + i * 7919 + salt * 104729) & 0x7fffffff;
+    shapes.push({
+      seed, m: loop ? 4 : 2 + (i % 3), jitter: 0.12 + Math.random() * 0.12,
+      angle: base + i * 2 * Math.PI / n + (Math.random() - 0.5) * 0.6,
+      aspect: 0.55 + Math.random() * 0.45, dir: Math.random() < 0.5 ? 1 : -1,
+      side: i % 2 ? 1 : -1,
+    });
+  }
+  return shapes;
+}
+
+async function buildCandidate(S, E, target, shape) {
+  let factor = store.get('factor', 1.3);
+  let best = null;
+  for (let pass = 0; pass < 3; pass++) {
+    const straight = target / factor;
+    const wps = shapeWaypoints(S, E, straight, shape);
+    let r;
+    try { r = await orsRoute([S, ...wps, E]); } catch (e) { if (e instanceof UserError) throw e; console.warn(e); break; }
+    r.wps = wps;
+    const err = Math.abs(r.dist - target) / target;
+    if (!best || err < best.err) { best = r; best.err = err; }
+    if (err < 0.03) break;
+    const polyStraight = polyLen([S, ...wps, E]);
+    factor = Math.min(2.2, Math.max(1.0, r.dist / polyStraight));
+  }
+  if (best) { const f = store.get('factor', 1.3); store.set('factor', f * 0.8 + Math.min(2, Math.max(1, best.dist / polyLen([S, ...best.wps, E]))) * 0.2); }
+  return best;
+}
+
+async function poolMap(items, n, fn) {
+  const out = new Array(items.length); let i = 0;
+  await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (i < items.length) { const k = i++; out[k] = await fn(items[k]); } }));
+  return out;
+}
+
+const plan = { S: null, E: null, target: 0, queue: [], shown: [], current: null, batches: 0, mode: 'plan' };
+
+async function generateBatch() {
+  const { S, E, target } = plan;
+  const direct = dist(S, E);
+  if (direct >= 120) {
+    // if the target is not longer than the shortest walk, the shortest walk is the answer
+    const d = await orsRoute([S, E]);
+    if (d.dist >= target * 0.95) {
+      d.direct = true;
+      return [d];
+    }
+  }
+  const shapes = makeShapes(S, E, 4, plan.batches++);
+  setBusy(true, 'בונה כמה אפשרויות ובוחרת את הכי חדשה ושקטה…');
+  const res = await poolMap(shapes, 2, sh => buildCandidate(S, E, target, sh));
+  return res.filter(Boolean);
+}
+
+function histCells() { return cellSet(history.map(h => h.pts.map(p => ({ lat: p[0], lng: p[1] })))); }
+
+async function nextRoute(fresh) {
+  const target = plan.target;
+  const hist = histCells();
+  const shown = cellSet(plan.shown.map(r => r.coords));
+  if (fresh || !plan.queue.length || plan.queue.every(r => scoreRoute(r, target, hist, shown).shownShare > 0.6)) {
+    const batch = await generateBatch();
+    if (!batch.length) throw new UserError('לא הצלחתי לבנות מסלול באזור הזה. נסי מרחק אחר או נקודה אחרת.');
+    plan.queue.push(...batch);
+  }
+  plan.queue.forEach(r => scoreRoute(r, target, hist, shown));
+  plan.queue.sort((a, b) => a.score - b.score);
+  const r = plan.queue.shift();
+  plan.shown.push(r);
+  plan.current = r;
+  return r;
+}
+
+// ---------- map ----------
+const map = L.map('map', { zoomControl: false, attributionControl: true }).setView([32.117, 34.818], 14);
+L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+  maxZoom: 19, subdomains: 'abcd',
+  attribution: '&copy; OpenStreetMap &copy; CARTO | routes: openrouteservice',
+}).addTo(map);
+const layers = { route: null, pins: L.layerGroup().addTo(map), hist: L.layerGroup().addTo(map), done: null };
+let meMarker = null, meCircle = null, lastPos = null;
+
+function pin(p, cls, txt) { return L.marker([p.lat, p.lng], { icon: L.divIcon({ className: '', html: `<div class="pin ${cls}">${txt}</div>`, iconSize: [26, 26], iconAnchor: [13, 13] }) }); }
+
+function showRoute(r) {
+  if (layers.route) map.removeLayer(layers.route);
+  if (layers.done) { map.removeLayer(layers.done); layers.done = null; }
+  layers.pins.clearLayers();
+  const ll = r.coords.map(p => [p.lat, p.lng]);
+  layers.route = L.layerGroup([
+    L.polyline(ll, { color: '#fff', weight: 9, opacity: 0.9 }),
+    L.polyline(ll, { color: '#1f7a5a', weight: 5, opacity: 0.95 }),
+  ]).addTo(map);
+  const s = r.coords[0], e = r.coords[r.coords.length - 1];
+  if (dist(s, e) < 60) pin(s, 's', '⟲').addTo(layers.pins);
+  else { pin(s, 's', 'א').addTo(layers.pins); pin(e, 'e', 'ב').addTo(layers.pins); }
+  map.fitBounds(L.latLngBounds(ll), { paddingTopLeft: [20, 70], paddingBottomRight: [20, sheetH() + 20] });
+}
+const sheetH = () => document.getElementById('sheet').offsetHeight;
+
+function showHistory(on) {
+  layers.hist.clearLayers();
+  if (!on) return;
+  for (const h of history) L.polyline(h.pts, { color: '#8e44ad', weight: 3, opacity: 0.35 }).addTo(layers.hist);
+}
+
+function updateMe(pos) {
+  const ll = [pos.lat, pos.lng];
+  if (!meMarker) {
+    meMarker = L.marker(ll, { icon: L.divIcon({ className: '', html: '<div class="me-dot"></div>', iconSize: [18, 18], iconAnchor: [9, 9] }), zIndexOffset: 1000 }).addTo(map);
+    meCircle = L.circle(ll, { radius: pos.acc || 20, color: '#1a73e8', weight: 1, fillOpacity: 0.08 }).addTo(map);
+  } else { meMarker.setLatLng(ll); meCircle.setLatLng(ll).setRadius(pos.acc || 20); }
+}
+
+// ---------- location ----------
+function getPosition() {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) return reject(new UserError('הטלפון לא מאפשר מיקום.'));
+    navigator.geolocation.getCurrentPosition(
+      p => { lastPos = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy }; updateMe(lastPos); resolve(lastPos); },
+      err => reject(new UserError(err.code === 1 ? 'אין הרשאת מיקום. ב-iPhone: הגדרות › פרטיות › שירותי מיקום › Safari / אתרים, ואפשרי "בעת השימוש".' : 'לא הצלחתי לקבל מיקום. נסי שוב בעוד רגע.')),
+      { enableHighAccuracy: true, timeout: 20000, maximumAge: 5000 });
+  });
+}
+
+// ---------- UI helpers ----------
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const fmtKm = m => (m / 1000).toFixed(m < 10000 ? 2 : 1);
+let toastT;
+function toast(msg, ms = 4000) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, ms); }
+function setBusy(on, msg) { $('#busy').hidden = !on; if (msg) $('#busyMsg').textContent = msg; }
+function view(name) { for (const v of ['Plan', 'Result', 'Live']) $('#view' + v).hidden = v !== name; $('#sheet').classList.toggle('compact', name === 'Live'); }
+
+function stepper(el, value, onChange) {
+  const step = +el.dataset.step, min = +el.dataset.min, max = +el.dataset.max;
+  el.innerHTML = '<button type="button">−</button><input inputmode="decimal"><span>ק״מ</span><button type="button">+</button>';
+  const [minus, plus] = el.querySelectorAll('button'), inp = el.querySelector('input');
+  const dec = 1;
+  const set = v => { v = Math.min(max, Math.max(min, Math.round(v / step) * step)); inp.value = v.toFixed(dec); onChange && onChange(v); };
+  minus.onclick = () => set(parseFloat(inp.value) - step);
+  plus.onclick = () => set(parseFloat(inp.value) + step);
+  inp.onchange = () => set(parseFloat(String(inp.value).replace(',', '.')) || min);
+  set(value);
+  return { get: () => parseFloat(inp.value) };
+}
+
+function segmented(el, onChange) {
+  const btns = [...el.querySelectorAll('button')];
+  let val = (btns.find(b => b.classList.contains('on')) || btns[0]).dataset.v;
+  btns.forEach(b => b.onclick = () => { val = b.dataset.v; btns.forEach(x => x.classList.toggle('on', x === b)); onChange && onChange(val); });
+  return { get: () => val };
+}
+
+let pickTarget = null;
+function addrBox(el, onPick) {
+  el.innerHTML = '<div class="addrRow"><input type="search" placeholder="רחוב ומספר, למשל: משה סנה 20" enterkeyhint="search"><button type="button" data-a="go">חיפוש</button><button type="button" data-a="map">במפה</button></div><div class="sugg"></div><div class="chosen"></div>';
+  const inp = el.querySelector('input'), sugg = el.querySelector('.sugg'), chosen = el.querySelector('.chosen');
+  let value = null;
+  const choose = v => { value = v; chosen.textContent = v ? '✓ ' + v.label : ''; sugg.innerHTML = ''; onPick && onPick(v); };
+  const search = async () => {
+    const q = inp.value.trim(); if (!q) return;
+    inp.blur();
+    sugg.innerHTML = '<div>מחפשת…</div>';
+    const res = await geocode(q, lastPos);
+    sugg.innerHTML = '';
+    if (!res.length) { sugg.innerHTML = '<div>לא נמצא. נסי לכתוב אחרת, או לבחור במפה.</div>'; return; }
+    res.forEach(r => { const d = document.createElement('div'); d.textContent = r.label; d.onclick = () => { inp.value = r.label.split(',')[0]; choose(r); }; sugg.appendChild(d); });
+  };
+  el.querySelector('[data-a=go]').onclick = search;
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); search(); } });
+  el.querySelector('[data-a=map]').onclick = () => {
+    toast('הקישי על המפה במקום הרצוי', 3000);
+    pickTarget = p => { inp.value = ''; choose({ label: 'נקודה במפה (' + p.lat.toFixed(4) + ', ' + p.lng.toFixed(4) + ')', lat: p.lat, lng: p.lng }); };
+  };
+  return { get: () => value, set: v => { if (v) inp.value = v.label.split(',')[0]; choose(v); } };
+}
+map.on('click', e => { if (pickTarget) { const f = pickTarget; pickTarget = null; f({ lat: e.latlng.lat, lng: e.latlng.lng }); } });
+
+// ---------- planning UI ----------
+const startSeg = segmented($('#startSeg'), v => $('#startAddr').hidden = v !== 'addr');
+const endSeg = segmented($('#endSeg'), v => $('#endAddr').hidden = v !== 'addr');
+const finishSeg = segmented($('#finishSeg'), v => $('#finishAddr').hidden = v !== 'addr');
+const startAddr = addrBox($('#startAddr'));
+const endAddr = addrBox($('#endAddr'));
+const finishAddr = addrBox($('#finishAddr'));
+const planKm = stepper($('#planKm'), settings.km);
+const finishKm = stepper($('#finishKm'), 2);
+
+$$('.tabs button').forEach(b => b.onclick = () => {
+  $$('.tabs button').forEach(x => x.classList.toggle('on', x === b));
+  $('#tabPlan').hidden = b.dataset.tab !== 'plan';
+  $('#tabFinish').hidden = b.dataset.tab !== 'finish';
+});
+
+function needHome() {
+  if (settings.home) return settings.home;
+  openSettings();
+  throw new UserError('קודם שומרים את כתובת הבית בהגדרות.');
+}
+
+async function resolvePoint(kind, box) {
+  if (kind === 'gps') { setBusy(true, 'מאתרת את המיקום שלך…'); return getPosition(); }
+  if (kind === 'home') return needHome();
+  if (kind === 'addr') { const v = box.get(); if (!v) throw new UserError('צריך לבחור כתובת מהרשימה (חיפוש ואז הקשה על התוצאה).'); return v; }
+}
+
+async function run(fn) {
+  try { await fn(); }
+  catch (e) { console.error(e); toast(e instanceof UserError ? e.message : 'משהו השתבש: ' + e.message, 6000); }
+  finally { setBusy(false); }
+}
+
+async function startPlanning(S, E, targetM, mode) {
+  Object.assign(plan, { S, E, target: targetM, queue: [], shown: [], current: null, batches: 0, mode });
+  setBusy(true, 'בונה מסלול…');
+  const r = await nextRoute(true);
+  presentRoute(r);
+}
+
+$('#btnBuildPlan').onclick = () => run(async () => {
+  if (!settings.orsKey) { openSettings(); throw new UserError('צריך להכניס מפתח OpenRouteService.'); }
+  const S = await resolvePoint(startSeg.get(), startAddr);
+  const E = endSeg.get() === 'loop' ? S : await resolvePoint(endSeg.get(), endAddr);
+  await startPlanning(S, E, planKm.get() * 1000, 'plan');
+});
+
+$('#btnBuildFinish').onclick = () => run(async () => {
+  if (!settings.orsKey) { openSettings(); throw new UserError('צריך להכניס מפתח OpenRouteService.'); }
+  const E = await resolvePoint(finishSeg.get(), finishAddr);
+  const S = await resolvePoint('gps');
+  await startPlanning(S, E, finishKm.get() * 1000, 'finish');
+});
+
+function presentRoute(r) {
+  showRoute(r);
+  const cells = [
+    [fmtKm(r.dist), 'ק״מ'],
+    [Math.round(r.newShare * 100) + '%', 'חדש לך'],
+    [r.paths != null ? Math.round(r.paths * 100) + '%' : '–', 'שבילים'],
+    [r.green != null ? r.green.toFixed(1) : '–', 'ירוק (מ-10)'],
+  ];
+  $('#resStats').innerHTML = cells.map(c => `<div><b>${c[0]}</b><span>${c[1]}</span></div>`).join('');
+  const target = plan.target;
+  let note = '';
+  if (r.direct && r.dist > target * 1.05) note = `הדרך הקצרה ליעד היא כבר ${fmtKm(r.dist)} ק״מ, יותר ממה שביקשת, אז זה המסלול.`;
+  else if (r.direct) note = 'זו הדרך הישירה ליעד.';
+  else if (Math.abs(r.dist - target) / target > 0.08) note = `יצא ${fmtKm(r.dist)} ק״מ במקום ${fmtKm(target)}. אפשר ללחוץ "מסלול אחר".`;
+  if (!history.length) note += (note ? ' ' : '') + 'אחרי שתלחצי "יוצאת לדרך" המסלול יישמר, והמסלולים הבאים ינסו לעבור ברחובות אחרים.';
+  $('#resNote').textContent = note;
+  view('Result');
+}
+
+$('#btnAnother').onclick = () => run(async () => {
+  if (plan.current && plan.current.direct) throw new UserError('יש רק דרך אחת סבירה למרחק הזה. נסי מרחק ארוך יותר.');
+  setBusy(true, 'מחפשת מסלול אחר…');
+  presentRoute(await nextRoute(false));
+});
+$('#btnBack').onclick = () => { stopLive(); view('Plan'); };
+
+// ---------- Google Maps ----------
+function gmapsUrl(coords, from) {
+  const pts = coords;
+  const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + dist(pts[i - 1], pts[i]));
+  const total = cum[cum.length - 1];
+  const at = f => { const d = total * f; let i = cum.findIndex(c => c >= d); if (i < 0) i = pts.length - 1; return pts[i]; };
+  const s = from || pts[0], e = pts[pts.length - 1];
+  const wps = [0.25, 0.5, 0.75].map(at);
+  const f = p => p.lat.toFixed(6) + ',' + p.lng.toFixed(6);
+  return 'https://www.google.com/maps/dir/?api=1&travelmode=walking&origin=' + f(s) + '&destination=' + f(e) + '&waypoints=' + encodeURIComponent(wps.map(f).join('|'));
+}
+$('#btnGmaps').onclick = () => { if (plan.current) window.open(gmapsUrl(plan.current.coords), '_blank'); };
+$('#btnGmapsLive').onclick = () => {
+  if (!live.route) return;
+  const rest = live.route.coords.slice(Math.max(0, live.idx));
+  window.open(gmapsUrl(rest.length > 1 ? rest : live.route.coords, lastPos), '_blank');
+};
+
+// ---------- live tracking ----------
+const live = { route: null, cum: null, xy: null, watch: null, progress: 0, idx: 0, off: 0, follow: true, wake: null };
+
+function prepLive(r) {
+  live.route = r;
+  live.xy = r.coords.map(toXY);
+  live.cum = [0];
+  for (let i = 1; i < live.xy.length; i++) live.cum.push(live.cum[i - 1] + dXY(live.xy[i - 1], live.xy[i]));
+  const k = live.cum[live.cum.length - 1] ? r.dist / live.cum[live.cum.length - 1] : 1; // match the router's official distance
+  live.cum = live.cum.map(c => c * k);
+  live.progress = 0; live.idx = 0; live.off = 0;
+}
+
+function projectOnRoute(p) {
+  const q = toXY(p), xy = live.xy, cum = live.cum;
+  const cands = [];
+  let minD = Infinity;
+  for (let i = 1; i < xy.length; i++) {
+    const a = xy[i - 1], b = xy[i], dx = b.x - a.x, dy = b.y - a.y, L2 = dx * dx + dy * dy;
+    const t = L2 ? Math.max(0, Math.min(1, ((q.x - a.x) * dx + (q.y - a.y) * dy) / L2)) : 0;
+    const d = Math.hypot(a.x + dx * t - q.x, a.y + dy * t - q.y);
+    cands.push({ d, along: cum[i - 1] + (cum[i] - cum[i - 1]) * t, i: i - 1 });
+    if (d < minD) minD = d;
+  }
+  // where the route passes the same spot twice, take the pass closest to the progress so far
+  const near = cands.filter(c => c.d < minD + 20 && c.along >= live.progress - 150);
+  const pool = near.length ? near : cands.filter(c => c.d < minD + 20);
+  pool.sort((a, b) => Math.abs(a.along - live.progress) - Math.abs(b.along - live.progress));
+  return { d: minD, ...pool[0] };
+}
+
+function onLivePos(p) {
+  lastPos = p; updateMe(p);
+  if (!live.route) return;
+  const pr = projectOnRoute(p);
+  const total = live.cum[live.cum.length - 1];
+  if (pr.d < 45) { live.progress = Math.max(live.progress, pr.along); live.idx = pr.i; live.off = 0; }
+  else if (p.acc < 60) live.off++;
+  $('#offRoute').hidden = live.off < 2;
+  $('#liveLeft').textContent = fmtKm(Math.max(0, total - live.progress));
+  $('#liveDone').textContent = fmtKm(live.progress);
+  $('#liveTo').textContent = fmtKm(dist(p, live.route.coords[live.route.coords.length - 1]));
+  const done = live.route.coords.slice(0, live.idx + 1).map(c => [c.lat, c.lng]);
+  if (layers.done) layers.done.setLatLngs(done); else layers.done = L.polyline(done, { color: '#9aa5a0', weight: 5, opacity: 0.9 }).addTo(map);
+  if (live.follow) map.panTo([p.lat, p.lng], { animate: true });
+  if (total - live.progress < 40 && !live.arrived) { live.arrived = true; toast('הגעת! כל הכבוד 🎉', 6000); }
+}
+
+async function wakeLock(on) {
+  try {
+    if (on && 'wakeLock' in navigator) live.wake = await navigator.wakeLock.request('screen');
+    else if (!on && live.wake) { await live.wake.release(); live.wake = null; }
+  } catch { /* not supported, fine */ }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && live.watch != null) wakeLock(true); });
+
+function startLive(r) {
+  prepLive(r); live.arrived = false;
+  view('Live');
+  if (live.watch != null) navigator.geolocation.clearWatch(live.watch);
+  live.watch = navigator.geolocation.watchPosition(
+    p => onLivePos({ lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy }),
+    () => toast('אין קליטת מיקום כרגע'), { enableHighAccuracy: true, maximumAge: 3000, timeout: 30000 });
+  wakeLock(true);
+  $('#liveLeft').textContent = fmtKm(r.dist); $('#liveDone').textContent = '0.00'; $('#liveTo').textContent = '–';
+}
+function stopLive() {
+  if (live.watch != null) navigator.geolocation.clearWatch(live.watch);
+  live.watch = null; live.route = null; wakeLock(false);
+}
+
+function saveToHistory(r) {
+  const pts = resample(r.coords, 30).map(toLL).map(p => [+p.lat.toFixed(5), +p.lng.toFixed(5)]);
+  history.unshift({ t: Date.now(), km: +(r.dist / 1000).toFixed(2), pts });
+  history = history.slice(0, HIST_MAX);
+  store.set('history', history);
+}
+
+$('#btnStart').onclick = () => {
+  const r = plan.current; if (!r) return;
+  saveToHistory(r);
+  startLive(r);
+};
+$('#btnStop').onclick = () => { stopLive(); if (layers.done) { map.removeLayer(layers.done); layers.done = null; } view('Plan'); };
+$('#btnFollow').onclick = e => { live.follow = !live.follow; e.target.classList.toggle('on', live.follow); };
+map.on('dragstart', () => { if (live.watch != null && live.follow) { live.follow = false; $('#btnFollow').classList.remove('on'); } });
+
+$('#btnReroute').onclick = () => run(async () => {
+  if (!live.route) return;
+  const total = live.cum[live.cum.length - 1];
+  const left = Math.max(200, total - live.progress);
+  const E = live.route.coords[live.route.coords.length - 1];
+  const kmStr = prompt('כמה ק״מ נשאר לך להשלים עד היעד?', (left / 1000).toFixed(1));
+  if (kmStr == null) return;
+  const km = parseFloat(kmStr.replace(',', '.'));
+  if (!(km > 0)) throw new UserError('מספר לא תקין.');
+  setBusy(true, 'מאתרת את המיקום שלך…');
+  const S = await getPosition();
+  stopLive();
+  await startPlanning(S, E, km * 1000, 'finish');
+});
+
+$('#btnLocate').onclick = () => run(async () => { const p = await getPosition(); map.setView([p.lat, p.lng], 16); });
+
+// ---------- settings ----------
+const homeBox = addrBox($('#homeAddr'), v => { if (v) { settings.home = { label: v.label, lat: v.lat, lng: v.lng }; saveSettings(); $('#homeNow').textContent = 'שמור: ' + v.label; } });
+const setKm = stepper($('#setKm'), settings.km, v => { settings.km = v; saveSettings(); });
+let histShown = false;
+function renderSettings() {
+  $('#setKey').value = settings.orsKey || '';
+  $('#setGreen').value = settings.green;
+  $('#homeNow').textContent = settings.home ? 'שמור: ' + settings.home.label : 'עדיין לא נשמרה כתובת בית.';
+  $('#histInfo').textContent = history.length
+    ? `${history.length} מסלולים שמורים, ${history.reduce((s, h) => s + h.km, 0).toFixed(1)} ק״מ בסך הכל. המסלולים החדשים מנסים לא לחזור עליהם.`
+    : 'עוד אין מסלולים שמורים.';
+}
+$('#setKey').addEventListener('input', () => { settings.orsKey = $('#setKey').value.trim(); saveSettings(); });
+function openSettings() { renderSettings(); $('#settings').hidden = false; }
+$('#btnSettings').onclick = openSettings;
+$('#btnCloseSettings').onclick = () => {
+  settings.orsKey = $('#setKey').value.trim();
+  settings.green = +$('#setGreen').value;
+  saveSettings(); orsLite = false;
+  $('#settings').hidden = true;
+};
+$('#settings').addEventListener('click', e => { if (e.target.id === 'settings') $('#btnCloseSettings').click(); });
+$('#btnShowHist').onclick = () => { histShown = !histShown; showHistory(histShown); $('#btnShowHist').textContent = histShown ? 'הסתרת מסלולים קודמים' : 'הצגת מסלולים קודמים במפה'; $('#settings').hidden = true; };
+$('#btnClearHist').onclick = () => { if (confirm('למחוק את כל המסלולים השמורים?')) { history = []; store.set('history', history); showHistory(false); renderSettings(); } };
+
+// ---------- boot ----------
+if (!settings.orsKey || !settings.home) {
+  $('#welcome').hidden = false;
+  openSettings();
+}
+if (navigator.geolocation) navigator.geolocation.getCurrentPosition(
+  p => { lastPos = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy }; updateMe(lastPos); map.setView([lastPos.lat, lastPos.lng], 15); },
+  () => {}, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+if (settings.home) homeBox.set(settings.home);
