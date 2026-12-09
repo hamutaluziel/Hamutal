@@ -113,7 +113,23 @@ function shapeWaypoints(S, E, target, shape) {
 }
 
 // ---------- OpenRouteService ----------
-const ORS = 'https://api.openrouteservice.org';
+// The service moved to api.heigit.org/openrouteservice; the old host is kept as a fallback.
+const ORS_BASES = ['https://api.heigit.org/openrouteservice', 'https://api.openrouteservice.org'];
+let orsBase = store.get('orsBase', ORS_BASES[0]);
+async function orsFetch(path, init) {
+  const order = [orsBase, ...ORS_BASES.filter(b => b !== orsBase)];
+  let lastErr;
+  for (const b of order) {
+    try {
+      const r = await fetch(b + path, init);
+      if (r.status === 404) { lastErr = r; continue; }
+      if (b !== orsBase) { orsBase = b; store.set('orsBase', b); }
+      return r;
+    } catch (e) { lastErr = e; }
+  }
+  if (lastErr instanceof Response) return lastErr;
+  throw lastErr;
+}
 let orsLite = false; // set if the account rejects weightings / extra_info
 class UserError extends Error {}
 
@@ -130,7 +146,7 @@ async function orsRoute(pts, bigRadius) {
   }
   let res;
   try {
-    res = await fetch(ORS + '/v2/directions/foot-walking/geojson', {
+    res = await orsFetch('/v2/directions/foot-walking/geojson', {
       method: 'POST',
       headers: { 'Authorization': settings.orsKey, 'Content-Type': 'application/json', 'Accept': 'application/geo+json, application/json' },
       body: JSON.stringify(body),
@@ -162,8 +178,8 @@ async function geocode(q, near) {
   const tryOrs = async (text) => {
     if (!settings.orsKey) return [];
     const f = near || { lat: 32.115, lng: 34.815 };
-    const u = ORS + '/geocode/search?api_key=' + encodeURIComponent(settings.orsKey) + '&size=6&boundary.country=IL&focus.point.lat=' + f.lat + '&focus.point.lon=' + f.lng + '&text=' + encodeURIComponent(text);
-    const r = await fetch(u); if (!r.ok) return [];
+    const u = '/geocode/search?api_key=' + encodeURIComponent(settings.orsKey) + '&size=6&boundary.country=IL&focus.point.lat=' + f.lat + '&focus.point.lon=' + f.lng + '&text=' + encodeURIComponent(text);
+    const r = await orsFetch(u); if (!r.ok) return [];
     return (await r.json()).features.map(x => ({ label: x.properties.label, lat: x.geometry.coordinates[1], lng: x.geometry.coordinates[0] }));
   };
   const hasCity = /תל.?אביב|tel.?aviv|רמת.?גן|הרצליה|גבעתיים|בני.?ברק|רמת.?השרון/i.test(q);
