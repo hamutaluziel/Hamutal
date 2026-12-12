@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
+<title>מסלולי הליכה</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="מסלולים">
+<meta name="theme-color" content="#1f7a5a">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="map"></div>
+
+<div id="topbar">
+  <button id="btnSettings" class="round" aria-label="הגדרות">⚙︎</button>
+  <div id="title">מסלולי הליכה</div>
+  <button id="btnLocate" class="round" aria-label="המיקום שלי">◎</button>
+</div>
+
+<div id="sheet">
+  <div id="grab"></div>
+
+  <!-- Planning -->
+  <section id="viewPlan">
+    <div class="tabs">
+      <button data-tab="plan" class="on">מסלול חדש</button>
+      <button data-tab="finish">השלמה ליעד</button>
+    </div>
+
+    <div id="tabPlan">
+      <label>מאיפה יוצאים</label>
+      <div class="seg" id="startSeg">
+        <button data-v="gps" class="on">המיקום שלי</button>
+        <button data-v="home">הבית</button>
+        <button data-v="addr">כתובת אחרת</button>
+      </div>
+      <div class="addrBox" id="startAddr" hidden></div>
+
+      <label>לאן מגיעים</label>
+      <div class="seg" id="endSeg">
+        <button data-v="loop" class="on">חזרה להתחלה</button>
+        <button data-v="home">הבית</button>
+        <button data-v="addr">כתובת</button>
+      </div>
+      <div class="addrBox" id="endAddr" hidden></div>
+
+      <label>כמה קילומטרים</label>
+      <div class="stepper" id="planKm" data-step="0.5" data-min="1" data-max="30"></div>
+
+      <button class="primary" id="btnBuildPlan">בני לי מסלול</button>
+    </div>
+
+    <div id="tabFinish" hidden>
+      <p class="hint">אני כאן עכשיו, וצריכה להגיע ליעד אחרי שאשלים עוד:</p>
+      <div class="stepper" id="finishKm" data-step="0.1" data-min="0.1" data-max="30"></div>
+
+      <label>היעד</label>
+      <div class="seg" id="finishSeg">
+        <button data-v="home" class="on">הבית</button>
+        <button data-v="addr">כתובת</button>
+      </div>
+      <div class="addrBox" id="finishAddr" hidden></div>
+
+      <button class="primary" id="btnBuildFinish">בני מסלול מהמיקום שלי</button>
+    </div>
+  </section>
+
+  <!-- Result -->
+  <section id="viewResult" hidden>
+    <div class="stats" id="resStats"></div>
+    <div id="resNote" class="hint"></div>
+    <div class="row">
+      <button class="primary" id="btnStart">יוצאת לדרך</button>
+      <button id="btnAnother">מסלול אחר</button>
+    </div>
+    <div class="row">
+      <button id="btnGmaps">פתחי ב-Google Maps</button>
+      <button id="btnBack">חזרה</button>
+    </div>
+  </section>
+
+  <!-- Live -->
+  <section id="viewLive" hidden>
+    <div class="live">
+      <div><b id="liveLeft">–</b><span>ק״מ נשארו</span></div>
+      <div><b id="liveDone">–</b><span>ק״מ עברת</span></div>
+      <div><b id="liveTo">–</b><span>ק״מ ליעד בקו ישר</span></div>
+    </div>
+    <div id="offRoute" hidden>יצאת מהמסלול. אפשר לבנות מסלול חדש מכאן.</div>
+    <div class="row">
+      <button class="primary" id="btnReroute">מסלול חדש מכאן</button>
+      <button id="btnGmapsLive">Google Maps</button>
+    </div>
+    <div class="row">
+      <button id="btnFollow" class="on">מעקב אחריי</button>
+      <button id="btnStop">סיום</button>
+    </div>
+  </section>
+</div>
+
+<!-- Settings -->
+<div id="settings" class="modal" hidden>
+  <div class="card">
+    <h2>הגדרות</h2>
+    <p class="hint" id="welcome" hidden>ברוכה הבאה! שני דברים חד-פעמיים: מפתח ניווט וכתובת הבית. אחר כך רק פותחים ויוצאים.</p>
+
+    <label>מפתח OpenRouteService</label>
+    <input id="setKey" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" dir="ltr" placeholder="הדביקי כאן את המפתח">
+    <p class="hint">חינמי. נרשמים ב-<a href="https://openrouteservice.org/dev/#/signup" target="_blank" rel="noopener">openrouteservice.org</a>, ואז ב-Dashboard יוצרים Token ומעתיקים אותו לכאן. המפתח נשמר רק בטלפון שלך.</p>
+
+    <label>כתובת הבית</label>
+    <div class="addrBox" id="homeAddr"></div>
+    <p class="hint" id="homeNow"></p>
+
+    <label>כמה להעדיף שבילים, גינות ורחובות שקטים</label>
+    <input id="setGreen" type="range" min="0" max="1" step="0.1">
+    <div class="rangeLbl"><span>הכי קצר</span><span>הכי ירוק ושקט</span></div>
+
+    <label>קילומטרים ברירת מחדל</label>
+    <div class="stepper" id="setKm" data-step="0.5" data-min="1" data-max="30"></div>
+
+    <label>היסטוריה</label>
+    <p class="hint" id="histInfo"></p>
+    <div class="row">
+      <button id="btnShowHist">הצגת מסלולים קודמים במפה</button>
+      <button id="btnClearHist" class="danger">מחיקת היסטוריה</button>
+    </div>
+
+    <button class="primary" id="btnCloseSettings">שמירה</button>
+  </div>
+</div>
+
+<div id="busy" hidden><div class="spin"></div><div id="busyMsg">בונה מסלול…</div></div>
+<div id="toast" hidden></div>
+
+<script src="app.js"></script>
+</body>
+</html>
