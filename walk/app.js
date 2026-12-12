@@ -1,4 +1,12 @@
 'use strict';
+const APP_VERSION = '4';
+// Never fail silently: show any unexpected error on screen.
+window.addEventListener('error', e => { try { toast('Error: ' + (e.message || e), 8000); } catch {} });
+window.addEventListener('unhandledrejection', e => { try { toast('Error: ' + ((e.reason && e.reason.message) || e.reason), 8000); } catch {} });
+function fetchT(url, init = {}, ms = 20000) {
+  const c = new AbortController(); const t = setTimeout(() => c.abort(), ms);
+  return fetch(url, { ...init, signal: c.signal }).finally(() => clearTimeout(t));
+}
 /* Walking-route builder: distance-targeted foot routes that prefer quiet/green ways
    and avoid streets walked recently. Routing: OpenRouteService (foot-walking). */
 
@@ -121,7 +129,7 @@ async function orsFetch(path, init) {
   let lastErr;
   for (const b of order) {
     try {
-      const r = await fetch(b + path, init);
+      const r = await fetchT(b + path, init);
       if (r.status === 404) { lastErr = r; continue; }
       if (b !== orsBase) { orsBase = b; store.set('orsBase', b); }
       return r;
@@ -172,7 +180,7 @@ async function geocode(q, near) {
   const num = (q.match(/\d+/) || [])[0];
   const tryNominatim = async (text) => {
     const u = 'https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=8&countrycodes=il&accept-language=en&viewbox=' + TA_VIEWBOX + '&q=' + encodeURIComponent(text);
-    const r = await fetch(u); if (!r.ok) return [];
+    const r = await fetchT(u, {}, 12000); if (!r.ok) return [];
     return (await r.json()).map(x => {
       const a = x.address || {};
       const street = a.road || a.pedestrian || a.footway || x.name || x.display_name.split(',')[0];
@@ -643,7 +651,8 @@ function renderSettings() {
     : 'No routes saved yet.';
 }
 $('#setKey').addEventListener('input', () => { settings.orsKey = $('#setKey').value.trim(); saveSettings(); });
-function openSettings() { renderSettings(); $('#settings').hidden = false; }
+function openSettings() {
+  $('#ver').textContent = 'Version ' + APP_VERSION; renderSettings(); $('#settings').hidden = false; }
 $('#btnSettings').onclick = openSettings;
 $('#btnCloseSettings').onclick = () => {
   settings.orsKey = $('#setKey').value.trim();
