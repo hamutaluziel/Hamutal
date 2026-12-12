@@ -431,7 +431,12 @@ async function resolvePoint(kind, box) {
 
 async function run(fn) {
   try { await fn(); }
-  catch (e) { console.error(e); toast(e instanceof UserError ? e.message : 'משהו השתבש: ' + e.message, 6000); }
+  catch (e) {
+    console.error(e);
+    const msg = e instanceof UserError ? e.message : 'משהו השתבש: ' + e.message;
+    if (!$('#settings').hidden) { const w = $('#welcome'); w.textContent = msg; w.hidden = false; w.classList.add('alert'); $('#settings .card').scrollTop = 0; }
+    else toast(msg, 6000);
+  }
   finally { setBusy(false); }
 }
 

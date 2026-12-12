@@ -88,3 +88,4 @@ input[type=range] { width: 100%; accent-color: var(--green); }
 .pin.s { background: var(--green); }
 .pin.e { background: #c2410c; }
 [hidden] { display: none !important; }
+.hint.alert { background: #fff4e0; color: #8a5300; padding: 10px; border-radius: 10px; font-weight: 600; }
