@@ -14,7 +14,7 @@
 <link rel="icon" href="icon-192.png">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 <div id="map"></div>
@@ -162,12 +162,13 @@
         <button id="btnClearHist" class="danger">Clear</button>
       </div>
     </div>
+    <p class="hint" id="ver"></p>
   </div>
 </div>
 
 <div id="busy" hidden><div class="spin"></div><div id="busyMsg">Building route…</div></div>
 <div id="toast" hidden></div>
 
-<script src="app.js"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>
