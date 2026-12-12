@@ -169,28 +169,36 @@ async function orsRoute(pts, bigRadius) {
 // ---------- geocoding ----------
 const TA_VIEWBOX = '34.74,32.16,34.90,32.03';
 async function geocode(q, near) {
-  const out = [];
+  const num = (q.match(/\d+/) || [])[0];
   const tryNominatim = async (text) => {
-    const u = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&countrycodes=il&accept-language=en&viewbox=' + TA_VIEWBOX + '&q=' + encodeURIComponent(text);
+    const u = 'https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=8&countrycodes=il&accept-language=en&viewbox=' + TA_VIEWBOX + '&q=' + encodeURIComponent(text);
     const r = await fetch(u); if (!r.ok) return [];
-    return (await r.json()).map(x => ({ label: x.display_name.split(',').slice(0, 3).join(','), lat: +x.lat, lng: +x.lon }));
+    return (await r.json()).map(x => {
+      const a = x.address || {};
+      const street = a.road || a.pedestrian || a.footway || x.name || x.display_name.split(',')[0];
+      const area = a.suburb || a.neighbourhood || a.quarter || a.city_district || a.city || '';
+      const label = (a.house_number ? a.house_number + ' ' : '') + street + (area ? ', ' + area : '');
+      return { label, lat: +x.lat, lng: +x.lon, hn: a.house_number || null };
+    });
   };
   const tryOrs = async (text) => {
     if (!settings.orsKey) return [];
     const f = near || { lat: 32.115, lng: 34.815 };
-    const u = '/geocode/search?api_key=' + encodeURIComponent(settings.orsKey) + '&size=6&boundary.country=IL&focus.point.lat=' + f.lat + '&focus.point.lon=' + f.lng + '&text=' + encodeURIComponent(text);
+    const u = '/geocode/search?api_key=' + encodeURIComponent(settings.orsKey) + '&size=8&boundary.country=IL&focus.point.lat=' + f.lat + '&focus.point.lon=' + f.lng + '&text=' + encodeURIComponent(text);
     const r = await orsFetch(u); if (!r.ok) return [];
-    return (await r.json()).features.map(x => ({ label: x.properties.label, lat: x.geometry.coordinates[1], lng: x.geometry.coordinates[0] }));
+    return (await r.json()).features.map(x => ({ label: x.properties.label, lat: x.geometry.coordinates[1], lng: x.geometry.coordinates[0], hn: x.properties.housenumber || null }));
   };
   const hasCity = /תל.?אביב|tel.?aviv|רמת.?גן|הרצליה|גבעתיים|בני.?ברק|רמת.?השרון/i.test(q);
-  for (const fn of [
-    () => tryNominatim(hasCity ? q : q + ', Tel Aviv'),
-    () => tryOrs(hasCity ? q : q + ', Tel Aviv'),
-    () => tryNominatim(q),
-  ]) {
-    try { const r = await fn(); if (r.length) { out.push(...r); break; } } catch (e) { console.warn(e); }
-  }
-  return out;
+  const text = hasCity ? q : q + ', Tel Aviv';
+  const safe = p => p.catch(e => { console.warn(e); return []; });
+  let res = (await Promise.all([safe(tryNominatim(text)), safe(tryOrs(text))])).flat();
+  if (!res.length) res = await safe(tryNominatim(q));
+  // exact house number first, then any house number, then streets; drop near-duplicates
+  const rank = r => (num && r.hn === num) ? 0 : r.hn ? 1 : 2;
+  res.sort((a, b) => rank(a) - rank(b));
+  const out = [];
+  for (const r of res) if (!out.some(o => dist(o, r) < 25 && (o.hn || '') === (r.hn || ''))) out.push(r);
+  return out.slice(0, 6);
 }
 
 // ---------- route building ----------
@@ -297,9 +305,9 @@ async function nextRoute(fresh) {
 
 // ---------- map ----------
 const map = L.map('map', { zoomControl: false, attributionControl: true }).setView([32.117, 34.818], 14);
-L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
-  maxZoom: 19, subdomains: 'abcd',
-  attribution: '&copy; OpenStreetMap &copy; CARTO | routes: openrouteservice',
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 19, className: 'tiles-mono',
+  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> | routes: openrouteservice',
 }).addTo(map);
 const layers = { route: null, pins: L.layerGroup().addTo(map), hist: L.layerGroup().addTo(map), done: null };
 let meMarker = null, meCircle = null, lastPos = null;
@@ -394,8 +402,14 @@ function addrBox(el, onPick) {
   el.querySelector('[data-a=go]').onclick = search;
   inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); search(); } });
   el.querySelector('[data-a=map]').onclick = () => {
+    const inSettings = !!el.closest('#settings');
+    if (inSettings) $('#settings').hidden = true; // the sheet covers the map
     toast('Tap the map to choose a point', 3000);
-    pickTarget = p => { inp.value = ''; choose({ label: 'Map point (' + p.lat.toFixed(4) + ', ' + p.lng.toFixed(4) + ')', lat: p.lat, lng: p.lng }); };
+    pickTarget = p => {
+      inp.value = '';
+      choose({ label: 'Map point (' + p.lat.toFixed(4) + ', ' + p.lng.toFixed(4) + ')', lat: p.lat, lng: p.lng });
+      if (inSettings) $('#settings').hidden = false;
+    };
   };
   return { get: () => value, set: v => { if (v) inp.value = v.label.split(',')[0]; choose(v); } };
 }
