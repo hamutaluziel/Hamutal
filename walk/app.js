@@ -134,7 +134,7 @@ let orsLite = false; // set if the account rejects weightings / extra_info
 class UserError extends Error {}
 
 async function orsRoute(pts, bigRadius) {
-  if (!settings.orsKey) throw new UserError('צריך להכניס מפתח OpenRouteService בהגדרות (⚙︎).');
+  if (!settings.orsKey) throw new UserError('Add your OpenRouteService key in Settings first.');
   const body = {
     coordinates: pts.map(p => [+p.lng.toFixed(6), +p.lat.toFixed(6)]),
     instructions: false, preference: 'recommended',
@@ -151,7 +151,7 @@ async function orsRoute(pts, bigRadius) {
       headers: { 'Authorization': settings.orsKey, 'Content-Type': 'application/json', 'Accept': 'application/geo+json, application/json' },
       body: JSON.stringify(body),
     });
-  } catch { throw new UserError('אין חיבור לשירות הניווט. בדקי שיש אינטרנט.'); }
+  } catch { throw new UserError('Can’t reach the routing service. Check your connection.'); }
   if (res.ok) {
     const j = await res.json();
     const f = j.features[0];
@@ -159,8 +159,8 @@ async function orsRoute(pts, bigRadius) {
   }
   const err = await res.json().catch(() => ({}));
   const code = err.error && err.error.code;
-  if (res.status === 401 || res.status === 403) throw new UserError('המפתח של OpenRouteService לא תקין. בדקי אותו בהגדרות.');
-  if (res.status === 429) throw new UserError('הגעת למכסת הבקשות של OpenRouteService לדקה/ליום. נסי שוב עוד דקה.');
+  if (res.status === 401 || res.status === 403) throw new UserError('Your OpenRouteService key was rejected. Check it in Settings.');
+  if (res.status === 429) throw new UserError('Routing limit reached for now. Try again in a minute.');
   if (code === 2010 && !bigRadius) return orsRoute(pts, true);
   if (!orsLite && res.status === 400 && code !== 2010 && code !== 2004) { orsLite = true; return orsRoute(pts, bigRadius); }
   const e = new Error((err.error && err.error.message) || ('ORS ' + res.status)); e.code = code; throw e;
@@ -171,7 +171,7 @@ const TA_VIEWBOX = '34.74,32.16,34.90,32.03';
 async function geocode(q, near) {
   const out = [];
   const tryNominatim = async (text) => {
-    const u = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&countrycodes=il&accept-language=he&viewbox=' + TA_VIEWBOX + '&q=' + encodeURIComponent(text);
+    const u = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&countrycodes=il&accept-language=en&viewbox=' + TA_VIEWBOX + '&q=' + encodeURIComponent(text);
     const r = await fetch(u); if (!r.ok) return [];
     return (await r.json()).map(x => ({ label: x.display_name.split(',').slice(0, 3).join(','), lat: +x.lat, lng: +x.lon }));
   };
@@ -184,8 +184,8 @@ async function geocode(q, near) {
   };
   const hasCity = /תל.?אביב|tel.?aviv|רמת.?גן|הרצליה|גבעתיים|בני.?ברק|רמת.?השרון/i.test(q);
   for (const fn of [
-    () => tryNominatim(hasCity ? q : q + ', תל אביב'),
-    () => tryOrs(hasCity ? q : q + ', תל אביב'),
+    () => tryNominatim(hasCity ? q : q + ', Tel Aviv'),
+    () => tryOrs(hasCity ? q : q + ', Tel Aviv'),
     () => tryNominatim(q),
   ]) {
     try { const r = await fn(); if (r.length) { out.push(...r); break; } } catch (e) { console.warn(e); }
@@ -271,7 +271,7 @@ async function generateBatch() {
     }
   }
   const shapes = makeShapes(S, E, 4, plan.batches++);
-  setBusy(true, 'בונה כמה אפשרויות ובוחרת את הכי חדשה ושקטה…');
+  setBusy(true, 'Comparing a few options…');
   const res = await poolMap(shapes, 2, sh => buildCandidate(S, E, target, sh));
   return res.filter(Boolean);
 }
@@ -284,7 +284,7 @@ async function nextRoute(fresh) {
   const shown = cellSet(plan.shown.map(r => r.coords));
   if (fresh || !plan.queue.length || plan.queue.every(r => scoreRoute(r, target, hist, shown).shownShare > 0.6)) {
     const batch = await generateBatch();
-    if (!batch.length) throw new UserError('לא הצלחתי לבנות מסלול באזור הזה. נסי מרחק אחר או נקודה אחרת.');
+    if (!batch.length) throw new UserError('Couldn’t build a route here. Try another distance or starting point.');
     plan.queue.push(...batch);
   }
   plan.queue.forEach(r => scoreRoute(r, target, hist, shown));
@@ -297,14 +297,14 @@ async function nextRoute(fresh) {
 
 // ---------- map ----------
 const map = L.map('map', { zoomControl: false, attributionControl: true }).setView([32.117, 34.818], 14);
-L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
   maxZoom: 19, subdomains: 'abcd',
   attribution: '&copy; OpenStreetMap &copy; CARTO | routes: openrouteservice',
 }).addTo(map);
 const layers = { route: null, pins: L.layerGroup().addTo(map), hist: L.layerGroup().addTo(map), done: null };
 let meMarker = null, meCircle = null, lastPos = null;
 
-function pin(p, cls, txt) { return L.marker([p.lat, p.lng], { icon: L.divIcon({ className: '', html: `<div class="pin ${cls}">${txt}</div>`, iconSize: [26, 26], iconAnchor: [13, 13] }) }); }
+function pin(p, cls, txt) { return L.marker([p.lat, p.lng], { icon: L.divIcon({ className: '', html: `<div class="pin ${cls}">${txt}</div>`, iconSize: [16, 16], iconAnchor: [8, 8] }) }); }
 
 function showRoute(r) {
   if (layers.route) map.removeLayer(layers.route);
@@ -312,37 +312,37 @@ function showRoute(r) {
   layers.pins.clearLayers();
   const ll = r.coords.map(p => [p.lat, p.lng]);
   layers.route = L.layerGroup([
-    L.polyline(ll, { color: '#fff', weight: 9, opacity: 0.9 }),
-    L.polyline(ll, { color: '#1f7a5a', weight: 5, opacity: 0.95 }),
+    L.polyline(ll, { color: '#fff', weight: 8, opacity: 1, lineCap: 'round', lineJoin: 'round' }),
+    L.polyline(ll, { color: '#111', weight: 4, opacity: 1, lineCap: 'round', lineJoin: 'round' }),
   ]).addTo(map);
   const s = r.coords[0], e = r.coords[r.coords.length - 1];
-  if (dist(s, e) < 60) pin(s, 's', '⟲').addTo(layers.pins);
-  else { pin(s, 's', 'א').addTo(layers.pins); pin(e, 'e', 'ב').addTo(layers.pins); }
-  map.fitBounds(L.latLngBounds(ll), { paddingTopLeft: [20, 70], paddingBottomRight: [20, sheetH() + 20] });
+  if (dist(s, e) < 60) pin(s, 's', '').addTo(layers.pins);
+  else { pin(s, 's', '').addTo(layers.pins); pin(e, 'e', '').addTo(layers.pins); }
+  map.fitBounds(L.latLngBounds(ll), { paddingTopLeft: [20, 70], paddingBottomRight: [20, sheetH() + 20], animate: false });
 }
 const sheetH = () => document.getElementById('sheet').offsetHeight;
 
 function showHistory(on) {
   layers.hist.clearLayers();
   if (!on) return;
-  for (const h of history) L.polyline(h.pts, { color: '#8e44ad', weight: 3, opacity: 0.35 }).addTo(layers.hist);
+  for (const h of history) L.polyline(h.pts, { color: '#111', weight: 2, opacity: 0.25, dashArray: '2 6', lineCap: 'round' }).addTo(layers.hist);
 }
 
 function updateMe(pos) {
   const ll = [pos.lat, pos.lng];
   if (!meMarker) {
-    meMarker = L.marker(ll, { icon: L.divIcon({ className: '', html: '<div class="me-dot"></div>', iconSize: [18, 18], iconAnchor: [9, 9] }), zIndexOffset: 1000 }).addTo(map);
-    meCircle = L.circle(ll, { radius: pos.acc || 20, color: '#1a73e8', weight: 1, fillOpacity: 0.08 }).addTo(map);
+    meMarker = L.marker(ll, { icon: L.divIcon({ className: '', html: '<div class="me-dot"></div>', iconSize: [16, 16], iconAnchor: [8, 8] }), zIndexOffset: 1000 }).addTo(map);
+    meCircle = L.circle(ll, { radius: pos.acc || 20, color: '#2f6fed', weight: 0, fillOpacity: 0.1 }).addTo(map);
   } else { meMarker.setLatLng(ll); meCircle.setLatLng(ll).setRadius(pos.acc || 20); }
 }
 
 // ---------- location ----------
 function getPosition() {
   return new Promise((resolve, reject) => {
-    if (!navigator.geolocation) return reject(new UserError('הטלפון לא מאפשר מיקום.'));
+    if (!navigator.geolocation) return reject(new UserError('Location isn’t available on this device.'));
     navigator.geolocation.getCurrentPosition(
       p => { lastPos = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy }; updateMe(lastPos); resolve(lastPos); },
-      err => reject(new UserError(err.code === 1 ? 'אין הרשאת מיקום. ב-iPhone: הגדרות › פרטיות › שירותי מיקום › Safari / אתרים, ואפשרי "בעת השימוש".' : 'לא הצלחתי לקבל מיקום. נסי שוב בעוד רגע.')),
+      err => reject(new UserError(err.code === 1 ? 'Location access is off. On iPhone: Settings › Privacy & Security › Location Services › Safari Websites › While Using.' : 'Couldn’t get your location. Try again in a moment.')),
       { enableHighAccuracy: true, timeout: 20000, maximumAge: 5000 });
   });
 }
@@ -358,7 +358,7 @@ function view(name) { for (const v of ['Plan', 'Result', 'Live']) $('#view' + v)
 
 function stepper(el, value, onChange) {
   const step = +el.dataset.step, min = +el.dataset.min, max = +el.dataset.max;
-  el.innerHTML = '<button type="button">−</button><input inputmode="decimal"><span>ק״מ</span><button type="button">+</button>';
+  el.innerHTML = '<button type="button">−</button><input inputmode="decimal"><span>km</span><button type="button">+</button>';
   const [minus, plus] = el.querySelectorAll('button'), inp = el.querySelector('input');
   const dec = 1;
   const set = v => { v = Math.min(max, Math.max(min, Math.round(v / step) * step)); inp.value = v.toFixed(dec); onChange && onChange(v); };
@@ -378,24 +378,24 @@ function segmented(el, onChange) {
 
 let pickTarget = null;
 function addrBox(el, onPick) {
-  el.innerHTML = '<div class="addrRow"><input type="search" placeholder="רחוב ומספר, למשל: משה סנה 20" enterkeyhint="search"><button type="button" data-a="go">חיפוש</button><button type="button" data-a="map">במפה</button></div><div class="sugg"></div><div class="chosen"></div>';
+  el.innerHTML = '<div class="addrRow"><input type="search" placeholder="Street and number" enterkeyhint="search"><button type="button" data-a="go">Search</button><button type="button" data-a="map">Map</button></div><div class="sugg"></div><div class="chosen"></div>';
   const inp = el.querySelector('input'), sugg = el.querySelector('.sugg'), chosen = el.querySelector('.chosen');
   let value = null;
-  const choose = v => { value = v; chosen.textContent = v ? '✓ ' + v.label : ''; sugg.innerHTML = ''; onPick && onPick(v); };
+  const choose = v => { value = v; chosen.textContent = v ? v.label : ''; sugg.innerHTML = ''; onPick && onPick(v); };
   const search = async () => {
     const q = inp.value.trim(); if (!q) return;
     inp.blur();
-    sugg.innerHTML = '<div>מחפשת…</div>';
+    sugg.innerHTML = '<div class="muted">Searching…</div>';
     const res = await geocode(q, lastPos);
     sugg.innerHTML = '';
-    if (!res.length) { sugg.innerHTML = '<div>לא נמצא. נסי לכתוב אחרת, או לבחור במפה.</div>'; return; }
+    if (!res.length) { sugg.innerHTML = '<div class="muted">No match. Try different wording, or pick on the map.</div>'; return; }
     res.forEach(r => { const d = document.createElement('div'); d.textContent = r.label; d.onclick = () => { inp.value = r.label.split(',')[0]; choose(r); }; sugg.appendChild(d); });
   };
   el.querySelector('[data-a=go]').onclick = search;
   inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); search(); } });
   el.querySelector('[data-a=map]').onclick = () => {
-    toast('הקישי על המפה במקום הרצוי', 3000);
-    pickTarget = p => { inp.value = ''; choose({ label: 'נקודה במפה (' + p.lat.toFixed(4) + ', ' + p.lng.toFixed(4) + ')', lat: p.lat, lng: p.lng }); };
+    toast('Tap the map to choose a point', 3000);
+    pickTarget = p => { inp.value = ''; choose({ label: 'Map point (' + p.lat.toFixed(4) + ', ' + p.lng.toFixed(4) + ')', lat: p.lat, lng: p.lng }); };
   };
   return { get: () => value, set: v => { if (v) inp.value = v.label.split(',')[0]; choose(v); } };
 }
@@ -420,20 +420,20 @@ $$('.tabs button').forEach(b => b.onclick = () => {
 function needHome() {
   if (settings.home) return settings.home;
   openSettings();
-  throw new UserError('קודם שומרים את כתובת הבית בהגדרות.');
+  throw new UserError('Save your home address in Settings first.');
 }
 
 async function resolvePoint(kind, box) {
-  if (kind === 'gps') { setBusy(true, 'מאתרת את המיקום שלך…'); return getPosition(); }
+  if (kind === 'gps') { setBusy(true, 'Finding your location…'); return getPosition(); }
   if (kind === 'home') return needHome();
-  if (kind === 'addr') { const v = box.get(); if (!v) throw new UserError('צריך לבחור כתובת מהרשימה (חיפוש ואז הקשה על התוצאה).'); return v; }
+  if (kind === 'addr') { const v = box.get(); if (!v) throw new UserError('Search for an address and tap a result to choose it.'); return v; }
 }
 
 async function run(fn) {
   try { await fn(); }
   catch (e) {
     console.error(e);
-    const msg = e instanceof UserError ? e.message : 'משהו השתבש: ' + e.message;
+    const msg = e instanceof UserError ? e.message : 'Something went wrong: ' + e.message;
     if (!$('#settings').hidden) { const w = $('#welcome'); w.textContent = msg; w.hidden = false; w.classList.add('alert'); $('#settings .card').scrollTop = 0; }
     else toast(msg, 6000);
   }
@@ -442,47 +442,47 @@ async function run(fn) {
 
 async function startPlanning(S, E, targetM, mode) {
   Object.assign(plan, { S, E, target: targetM, queue: [], shown: [], current: null, batches: 0, mode });
-  setBusy(true, 'בונה מסלול…');
+  setBusy(true, 'Building route…');
   const r = await nextRoute(true);
   presentRoute(r);
 }
 
 $('#btnBuildPlan').onclick = () => run(async () => {
-  if (!settings.orsKey) { openSettings(); throw new UserError('צריך להכניס מפתח OpenRouteService.'); }
+  if (!settings.orsKey) { openSettings(); throw new UserError('Add your OpenRouteService key first.'); }
   const S = await resolvePoint(startSeg.get(), startAddr);
   const E = endSeg.get() === 'loop' ? S : await resolvePoint(endSeg.get(), endAddr);
   await startPlanning(S, E, planKm.get() * 1000, 'plan');
 });
 
 $('#btnBuildFinish').onclick = () => run(async () => {
-  if (!settings.orsKey) { openSettings(); throw new UserError('צריך להכניס מפתח OpenRouteService.'); }
+  if (!settings.orsKey) { openSettings(); throw new UserError('Add your OpenRouteService key first.'); }
   const E = await resolvePoint(finishSeg.get(), finishAddr);
   const S = await resolvePoint('gps');
   await startPlanning(S, E, finishKm.get() * 1000, 'finish');
 });
 
 function presentRoute(r) {
-  showRoute(r);
   const cells = [
-    [fmtKm(r.dist), 'ק״מ'],
-    [Math.round(r.newShare * 100) + '%', 'חדש לך'],
-    [r.paths != null ? Math.round(r.paths * 100) + '%' : '–', 'שבילים'],
-    [r.green != null ? r.green.toFixed(1) : '–', 'ירוק (מ-10)'],
+    [fmtKm(r.dist), 'km'],
+    [Math.round(r.newShare * 100) + '%', 'new'],
+    [r.paths != null ? Math.round(r.paths * 100) + '%' : '–', 'paths'],
+    [r.green != null ? Math.round(r.green * 10) + '%' : '–', 'green'],
   ];
   $('#resStats').innerHTML = cells.map(c => `<div><b>${c[0]}</b><span>${c[1]}</span></div>`).join('');
   const target = plan.target;
   let note = '';
-  if (r.direct && r.dist > target * 1.05) note = `הדרך הקצרה ליעד היא כבר ${fmtKm(r.dist)} ק״מ, יותר ממה שביקשת, אז זה המסלול.`;
-  else if (r.direct) note = 'זו הדרך הישירה ליעד.';
-  else if (Math.abs(r.dist - target) / target > 0.08) note = `יצא ${fmtKm(r.dist)} ק״מ במקום ${fmtKm(target)}. אפשר ללחוץ "מסלול אחר".`;
-  if (!history.length) note += (note ? ' ' : '') + 'אחרי שתלחצי "יוצאת לדרך" המסלול יישמר, והמסלולים הבאים ינסו לעבור ברחובות אחרים.';
+  if (r.direct && r.dist > target * 1.05) note = `The shortest way there is already ${fmtKm(r.dist)} km, more than you asked for, so this is it.`;
+  else if (r.direct) note = 'This is the direct way there.';
+  else if (Math.abs(r.dist - target) / target > 0.08) note = `Came out at ${fmtKm(r.dist)} km instead of ${fmtKm(target)}. Try “Another route”.`;
+  if (!history.length) note += (note ? ' ' : '') + 'Routes you start are remembered, so future ones favour streets you haven’t walked.';
   $('#resNote').textContent = note;
   view('Result');
+  showRoute(r);
 }
 
 $('#btnAnother').onclick = () => run(async () => {
-  if (plan.current && plan.current.direct) throw new UserError('יש רק דרך אחת סבירה למרחק הזה. נסי מרחק ארוך יותר.');
-  setBusy(true, 'מחפשת מסלול אחר…');
+  if (plan.current && plan.current.direct) throw new UserError('There’s only one sensible way for this distance. Try a longer one.');
+  setBusy(true, 'Finding another route…');
   presentRoute(await nextRoute(false));
 });
 $('#btnBack').onclick = () => { stopLive(); view('Plan'); };
@@ -515,7 +515,7 @@ function prepLive(r) {
   for (let i = 1; i < live.xy.length; i++) live.cum.push(live.cum[i - 1] + dXY(live.xy[i - 1], live.xy[i]));
   const k = live.cum[live.cum.length - 1] ? r.dist / live.cum[live.cum.length - 1] : 1; // match the router's official distance
   live.cum = live.cum.map(c => c * k);
-  live.progress = 0; live.idx = 0; live.off = 0;
+  live.progress = 0; live.idx = 0; live.off = 0; live.lastT = 0;
 }
 
 function projectOnRoute(p) {
@@ -529,11 +529,17 @@ function projectOnRoute(p) {
     cands.push({ d, along: cum[i - 1] + (cum[i] - cum[i - 1]) * t, i: i - 1 });
     if (d < minD) minD = d;
   }
-  // where the route passes the same spot twice, take the pass closest to the progress so far
-  const near = cands.filter(c => c.d < minD + 20 && c.along >= live.progress - 150);
-  const pool = near.length ? near : cands.filter(c => c.d < minD + 20);
-  pool.sort((a, b) => Math.abs(a.along - live.progress) - Math.abs(b.along - live.progress));
-  return { d: minD, ...pool[0] };
+  // Only move forward a plausible amount since the last fix; a big jump (e.g. a loop passing
+  // near its own start) is accepted only when we are clearly on that later part.
+  const now = Date.now(), secs = live.lastT ? (now - live.lastT) / 1000 : 0;
+  const maxJump = 300 + secs * 6;
+  const win = cands.filter(c => c.along >= live.progress - 150 && c.along <= live.progress + maxJump);
+  let pick = win.reduce((a, c) => (!a || c.d < a.d) ? c : a, null);
+  if (!pick || pick.d > 45) {
+    const g = cands.reduce((a, c) => (!a || c.d < a.d) ? c : a, null);
+    if (g.d < 20 && (!pick || g.d < pick.d - 15)) pick = g;
+  }
+  return pick || { d: minD, along: live.progress, i: live.idx };
 }
 
 function onLivePos(p) {
@@ -541,6 +547,7 @@ function onLivePos(p) {
   if (!live.route) return;
   const pr = projectOnRoute(p);
   const total = live.cum[live.cum.length - 1];
+  live.lastT = Date.now();
   if (pr.d < 45) { live.progress = Math.max(live.progress, pr.along); live.idx = pr.i; live.off = 0; }
   else if (p.acc < 60) live.off++;
   $('#offRoute').hidden = live.off < 2;
@@ -548,9 +555,9 @@ function onLivePos(p) {
   $('#liveDone').textContent = fmtKm(live.progress);
   $('#liveTo').textContent = fmtKm(dist(p, live.route.coords[live.route.coords.length - 1]));
   const done = live.route.coords.slice(0, live.idx + 1).map(c => [c.lat, c.lng]);
-  if (layers.done) layers.done.setLatLngs(done); else layers.done = L.polyline(done, { color: '#9aa5a0', weight: 5, opacity: 0.9 }).addTo(map);
+  if (layers.done) layers.done.setLatLngs(done); else layers.done = L.polyline(done, { color: '#bdbdbd', weight: 4, opacity: 1, lineCap: 'round', lineJoin: 'round' }).addTo(map);
   if (live.follow) map.panTo([p.lat, p.lng], { animate: true });
-  if (total - live.progress < 40 && !live.arrived) { live.arrived = true; toast('הגעת! כל הכבוד 🎉', 6000); }
+  if (total - live.progress < 40 && !live.arrived) { live.arrived = true; toast('You’ve arrived. Nice work.', 6000); }
 }
 
 async function wakeLock(on) {
@@ -567,7 +574,7 @@ function startLive(r) {
   if (live.watch != null) navigator.geolocation.clearWatch(live.watch);
   live.watch = navigator.geolocation.watchPosition(
     p => onLivePos({ lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy }),
-    () => toast('אין קליטת מיקום כרגע'), { enableHighAccuracy: true, maximumAge: 3000, timeout: 30000 });
+    () => toast('No GPS signal right now'), { enableHighAccuracy: true, maximumAge: 3000, timeout: 30000 });
   wakeLock(true);
   $('#liveLeft').textContent = fmtKm(r.dist); $('#liveDone').textContent = '0.00'; $('#liveTo').textContent = '–';
 }
@@ -597,11 +604,11 @@ $('#btnReroute').onclick = () => run(async () => {
   const total = live.cum[live.cum.length - 1];
   const left = Math.max(200, total - live.progress);
   const E = live.route.coords[live.route.coords.length - 1];
-  const kmStr = prompt('כמה ק״מ נשאר לך להשלים עד היעד?', (left / 1000).toFixed(1));
+  const kmStr = prompt('How many km are left until you finish?', (left / 1000).toFixed(1));
   if (kmStr == null) return;
   const km = parseFloat(kmStr.replace(',', '.'));
-  if (!(km > 0)) throw new UserError('מספר לא תקין.');
-  setBusy(true, 'מאתרת את המיקום שלך…');
+  if (!(km > 0)) throw new UserError('That isn’t a valid number.');
+  setBusy(true, 'Finding your location…');
   const S = await getPosition();
   stopLive();
   await startPlanning(S, E, km * 1000, 'finish');
@@ -610,16 +617,16 @@ $('#btnReroute').onclick = () => run(async () => {
 $('#btnLocate').onclick = () => run(async () => { const p = await getPosition(); map.setView([p.lat, p.lng], 16); });
 
 // ---------- settings ----------
-const homeBox = addrBox($('#homeAddr'), v => { if (v) { settings.home = { label: v.label, lat: v.lat, lng: v.lng }; saveSettings(); $('#homeNow').textContent = 'שמור: ' + v.label; } });
+const homeBox = addrBox($('#homeAddr'), v => { if (v) { settings.home = { label: v.label, lat: v.lat, lng: v.lng }; saveSettings(); $('#homeNow').textContent = 'Saved: ' + v.label; } });
 const setKm = stepper($('#setKm'), settings.km, v => { settings.km = v; saveSettings(); });
 let histShown = false;
 function renderSettings() {
   $('#setKey').value = settings.orsKey || '';
   $('#setGreen').value = settings.green;
-  $('#homeNow').textContent = settings.home ? 'שמור: ' + settings.home.label : 'עדיין לא נשמרה כתובת בית.';
+  $('#homeNow').textContent = settings.home ? 'Saved: ' + settings.home.label : 'No home address saved yet.';
   $('#histInfo').textContent = history.length
-    ? `${history.length} מסלולים שמורים, ${history.reduce((s, h) => s + h.km, 0).toFixed(1)} ק״מ בסך הכל. המסלולים החדשים מנסים לא לחזור עליהם.`
-    : 'עוד אין מסלולים שמורים.';
+    ? `${history.length} routes saved, ${history.reduce((s, h) => s + h.km, 0).toFixed(1)} km in total. New routes steer away from them.`
+    : 'No routes saved yet.';
 }
 $('#setKey').addEventListener('input', () => { settings.orsKey = $('#setKey').value.trim(); saveSettings(); });
 function openSettings() { renderSettings(); $('#settings').hidden = false; }
@@ -631,8 +638,8 @@ $('#btnCloseSettings').onclick = () => {
   $('#settings').hidden = true;
 };
 $('#settings').addEventListener('click', e => { if (e.target.id === 'settings') $('#btnCloseSettings').click(); });
-$('#btnShowHist').onclick = () => { histShown = !histShown; showHistory(histShown); $('#btnShowHist').textContent = histShown ? 'הסתרת מסלולים קודמים' : 'הצגת מסלולים קודמים במפה'; $('#settings').hidden = true; };
-$('#btnClearHist').onclick = () => { if (confirm('למחוק את כל המסלולים השמורים?')) { history = []; store.set('history', history); showHistory(false); renderSettings(); } };
+$('#btnShowHist').onclick = () => { histShown = !histShown; showHistory(histShown); $('#btnShowHist').textContent = histShown ? 'Hide past routes' : 'Show past routes'; $('#settings').hidden = true; };
+$('#btnClearHist').onclick = () => { if (confirm('Delete all saved routes?')) { history = []; store.set('history', history); showHistory(false); renderSettings(); } };
 
 // ---------- boot ----------
 if (!settings.orsKey || !settings.home) {
