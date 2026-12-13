@@ -698,6 +698,6 @@ if (!settings.orsKey || !settings.home) {
   openSettings();
 }
 if (navigator.geolocation) navigator.geolocation.getCurrentPosition(
-  p => { lastPos = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy }; updateMe(lastPos); map.setView([lastPos.lat, lastPos.lng], 15); },
+  p => { lastPos = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy }; updateMe(lastPos); if (!layers.route) map.setView([lastPos.lat, lastPos.lng], 15); },
   () => {}, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
 if (settings.home) homeBox.set(settings.home);
