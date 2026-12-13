@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '4';
+const APP_VERSION = '5';
 // Never fail silently: show any unexpected error on screen.
 window.addEventListener('error', e => { try { toast('Error: ' + (e.message || e), 8000); } catch {} });
 window.addEventListener('unhandledrejection', e => { try { toast('Error: ' + ((e.reason && e.reason.message) || e.reason), 8000); } catch {} });
@@ -394,32 +394,50 @@ function segmented(el, onChange) {
 
 let pickTarget = null;
 function addrBox(el, onPick) {
-  el.innerHTML = '<div class="addrRow"><input type="search" placeholder="Street and number" enterkeyhint="search"><button type="button" data-a="go">Search</button><button type="button" data-a="map">Map</button></div><div class="sugg"></div><div class="chosen"></div>';
-  const inp = el.querySelector('input'), sugg = el.querySelector('.sugg'), chosen = el.querySelector('.chosen');
-  let value = null;
-  const choose = v => { value = v; chosen.textContent = v ? v.label : ''; sugg.innerHTML = ''; onPick && onPick(v); };
+  el.innerHTML = '<div class="addrRow"><input type="search" placeholder="Street and number" enterkeyhint="search"><button type="button" data-a="go">Search</button><button type="button" data-a="map">Map</button></div><div class="chosen"></div><div class="alts"></div>';
+  const inp = el.querySelector('input'), alts = el.querySelector('.alts'), chosen = el.querySelector('.chosen');
+  let value = null, lastQ = null;
+  const choose = v => { value = v; chosen.textContent = v ? v.label : ''; onPick && onPick(v); };
+  // Search and take the best match straight away; other matches are offered underneath.
   const search = async () => {
-    const q = inp.value.trim(); if (!q) return;
-    inp.blur();
-    sugg.innerHTML = '<div class="muted">Searching…</div>';
+    const q = inp.value.trim(); if (!q) return null;
+    inp.blur(); lastQ = q;
+    alts.innerHTML = '<div class="muted">Searching…</div>';
     const res = await geocode(q, lastPos);
-    sugg.innerHTML = '';
-    if (!res.length) { sugg.innerHTML = '<div class="muted">No match. Try different wording, or pick on the map.</div>'; return; }
-    res.forEach(r => { const d = document.createElement('div'); d.textContent = r.label; d.onclick = () => { inp.value = r.label.split(',')[0]; choose(r); }; sugg.appendChild(d); });
+    alts.innerHTML = '';
+    if (!res.length) { choose(null); alts.innerHTML = '<div class="muted">No match. Try different wording, or tap Map and pick the spot.</div>'; return null; }
+    choose(res[0]);
+    if (res.length > 1) {
+      const h = document.createElement('div'); h.className = 'altsHead'; h.textContent = 'Not this one? Tap the right one:'; alts.appendChild(h);
+      res.forEach((r, k) => {
+        const d = document.createElement('button'); d.type = 'button'; d.className = 'alt' + (k === 0 ? ' on' : ''); d.textContent = r.label;
+        d.onclick = () => { choose(r); alts.querySelectorAll('.alt').forEach(x => x.classList.toggle('on', x === d)); };
+        alts.appendChild(d);
+      });
+    }
+    return value;
   };
-  el.querySelector('[data-a=go]').onclick = search;
-  inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); search(); } });
+  // Used before building a route or closing Settings: a typed but unsearched address is searched now.
+  const ensure = async () => {
+    if (value && (lastQ === null || lastQ === inp.value.trim() || !inp.value.trim())) return value;
+    if (!inp.value.trim()) return value;
+    setBusy(true, 'Finding the address…');
+    try { return await search(); } finally { setBusy(false); }
+  };
+  inp.addEventListener('input', () => { if (lastQ !== null && inp.value.trim() !== lastQ) { alts.innerHTML = ''; } });
+  el.querySelector('[data-a=go]').onclick = () => run(search);
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); run(search); } });
   el.querySelector('[data-a=map]').onclick = () => {
     const inSettings = !!el.closest('#settings');
     if (inSettings) $('#settings').hidden = true; // the sheet covers the map
-    toast('Tap the map to choose a point', 3000);
+    toast('Tap the map to choose the spot', 3000);
     pickTarget = p => {
-      inp.value = '';
+      inp.value = ''; lastQ = null; alts.innerHTML = '';
       choose({ label: 'Map point (' + p.lat.toFixed(4) + ', ' + p.lng.toFixed(4) + ')', lat: p.lat, lng: p.lng });
       if (inSettings) $('#settings').hidden = false;
     };
   };
-  return { get: () => value, set: v => { if (v) inp.value = v.label.split(',')[0]; choose(v); } };
+  return { get: () => value, ensure, set: v => { if (v) { inp.value = v.label.split(',')[0]; lastQ = inp.value; } value = v; chosen.textContent = v ? v.label : ''; } };
 }
 map.on('click', e => { if (pickTarget) { const f = pickTarget; pickTarget = null; f({ lat: e.latlng.lat, lng: e.latlng.lng }); } });
 
@@ -439,16 +457,17 @@ $$('.tabs button').forEach(b => b.onclick = () => {
   $('#tabFinish').hidden = b.dataset.tab !== 'finish';
 });
 
-function needHome() {
+async function needHome() {
+  if (!settings.home) await homeBox.ensure();
   if (settings.home) return settings.home;
   openSettings();
-  throw new UserError('Save your home address in Settings first.');
+  throw new UserError('Type your home address under Home and tap Search.');
 }
 
 async function resolvePoint(kind, box) {
   if (kind === 'gps') { setBusy(true, 'Finding your location…'); return getPosition(); }
   if (kind === 'home') return needHome();
-  if (kind === 'addr') { const v = box.get(); if (!v) throw new UserError('Search for an address and tap a result to choose it.'); return v; }
+  if (kind === 'addr') { const v = await box.ensure(); if (!v) throw new UserError('Type an address and tap Search.'); return v; }
 }
 
 async function run(fn) {
@@ -654,12 +673,13 @@ $('#setKey').addEventListener('input', () => { settings.orsKey = $('#setKey').va
 function openSettings() {
   $('#ver').textContent = 'Version ' + APP_VERSION; renderSettings(); $('#settings').hidden = false; }
 $('#btnSettings').onclick = openSettings;
-$('#btnCloseSettings').onclick = () => {
+$('#btnCloseSettings').onclick = () => run(async () => {
+  await homeBox.ensure();
   settings.orsKey = $('#setKey').value.trim();
   settings.green = +$('#setGreen').value;
   saveSettings(); orsLite = false;
   $('#settings').hidden = true;
-};
+});
 $('#settings').addEventListener('click', e => { if (e.target.id === 'settings') $('#btnCloseSettings').click(); });
 $('#btnShowHist').onclick = () => { histShown = !histShown; showHistory(histShown); $('#btnShowHist').textContent = histShown ? 'Hide past routes' : 'Show past routes'; $('#settings').hidden = true; };
 $('#btnClearHist').onclick = () => { if (confirm('Delete all saved routes?')) { history = []; store.set('history', history); showHistory(false); renderSettings(); } };
