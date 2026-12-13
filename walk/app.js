@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '6';
+const APP_VERSION = '7';
 // Never fail silently: show any unexpected error on screen.
 window.addEventListener('error', e => { try { errorToast('Error: ' + (e.message || e)); } catch {} });
 window.addEventListener('unhandledrejection', e => { try { errorToast('Error: ' + ((e.reason && e.reason.message) || e.reason)); } catch {} });
@@ -93,6 +93,7 @@ function shapeWaypoints(S, E, target, shape) {
         wps.push({ x: C.x + a * Math.cos(th) * u.x + b * Math.sin(th) * v.x, y: C.y + a * Math.cos(th) * u.y + b * Math.sin(th) * v.y });
       }
       wps = wps.map((w, i) => ({ x: w.x + Math.cos(jit[i].a) * jit[i].f * R, y: w.y + Math.sin(jit[i].a) * jit[i].f * R }));
+      if (shape.wobble) wps = wps.map((w, i) => { const f = 1 + shape.wobble * (i % 2 ? 1 : -1); return { x: C.x + (w.x - C.x) * f, y: C.y + (w.y - C.y) * f }; });
     } else {
       const t = param; // signed offset of the circle centre from the chord midpoint
       const M = { x: (s.x + e.x) / 2, y: (s.y + e.y) / 2 };
@@ -110,6 +111,11 @@ function shapeWaypoints(S, E, target, shape) {
       }
       const amp = Math.min(R, R + t + c * 0.15); // wobble relative to how far the arc bulges, not the (possibly huge) radius
       wps = wps.map((w, i) => ({ x: w.x + Math.cos(jit[i].a) * jit[i].f * amp, y: w.y + Math.sin(jit[i].a) * jit[i].f * amp }));
+      if (shape.wobble) wps = wps.map((w, i) => {
+        // push alternate points toward and away from the chord, so the route zigzags through blocks
+        const f = shape.wobble * (i % 2 ? 1 : -1) * Math.min(amp, c * 0.6);
+        return { x: w.x + n.x * f, y: w.y + n.y * f };
+      });
     }
     return wps;
   };
@@ -228,6 +234,12 @@ function scoreRoute(r, target, histSet, shownSet) {
   r.samples = samples;
   r.newShare = 1 - overlapWith(samples, histSet);
   r.shownShare = overlapWith(samples, shownSet);
+  if (r.local) {
+    // built on the phone: quality was already scored by the router (turns, parks, no repeats, straightness)
+    r.green = r.metrics.green * 10; r.paths = r.metrics.paths;
+    r.score = r.base + r.shownShare * 2 + (1 - r.newShare) * 0.6;
+    return r;
+  }
   r.spur = selfOverlap(samples);
   r.green = extrasSummary(r.extras, 'green');            // 0..10
   r.noise = extrasSummary(r.extras, 'noise');            // 0..10
@@ -248,6 +260,7 @@ function makeShapes(S, E, n, salt) {
       angle: base + i * 2 * Math.PI / n + (Math.random() - 0.5) * 0.6,
       aspect: 0.55 + Math.random() * 0.45, dir: Math.random() < 0.5 ? 1 : -1,
       side: i % 2 ? 1 : -1,
+      wobble: i % 3 === 0 ? 0 : 0.2 + Math.random() * 0.25,
     });
   }
   return shapes;
@@ -280,8 +293,32 @@ async function poolMap(items, n, fn) {
 
 const plan = { S: null, E: null, target: 0, queue: [], shown: [], current: null, batches: 0, mode: 'plan' };
 
+const GRAPH_URL = 'graph.json?v=' + APP_VERSION;
+let graphFailed = false;
+async function localBatch(S, E, target) {
+  if (graphFailed) return null;
+  try { if (!Router.ready) { setBusy(true, 'Loading the path map…'); await Router.load(GRAPH_URL); } }
+  catch (e) { console.warn('path map unavailable', e); graphFailed = true; return null; }
+  if (!Router.covers(S) || !Router.covers(E)) return null;
+  if (dist(S, E) >= 120) {
+    const d = Router.direct(S, E);
+    if (d && d.dist >= target * 0.95) { d.direct = true; return [d]; }
+  }
+  setBusy(true, 'Finding a winding route through parks and paths…');
+  await new Promise(r => setTimeout(r, 30));
+  const res = await Router.build(S, E, target, {
+    shapeWaypoints, makeShapes, count: 9, salt: plan.batches++, factor: store.get('factorLocal', 1.35),
+    histEdgesFrom: () => history.length ? Router.edgesNear(history.map(h => h.pts)) : null,
+  });
+  if (res && res.length) store.set('factorLocal', store.get('factorLocal', 1.35) * 0.7 + res[0].factor * 0.3);
+  return res && res.length ? res.slice(0, 4) : null;
+}
+
 async function generateBatch() {
   const { S, E, target } = plan;
+  const local = await localBatch(S, E, target);
+  if (local) return local;
+  if (!settings.orsKey) throw new UserError('This area is outside the built-in path map. Add an OpenRouteService key in Settings to route here.');
   const direct = dist(S, E);
   if (direct >= 120) {
     // if the target is not longer than the shortest walk, the shortest walk is the answer
@@ -497,14 +534,12 @@ async function startPlanning(S, E, targetM, mode) {
 }
 
 $('#btnBuildPlan').onclick = () => run(async () => {
-  if (!settings.orsKey) { openSettings(); throw new UserError('Add your OpenRouteService key first.'); }
   const S = await resolvePoint(startSeg.get(), startAddr);
   const E = endSeg.get() === 'loop' ? S : await resolvePoint(endSeg.get(), endAddr);
   await startPlanning(S, E, planKm.get() * 1000, 'plan');
 });
 
 $('#btnBuildFinish').onclick = () => run(async () => {
-  if (!settings.orsKey) { openSettings(); throw new UserError('Add your OpenRouteService key first.'); }
   const E = await resolvePoint(finishSeg.get(), finishAddr);
   const S = await resolvePoint('gps');
   await startPlanning(S, E, finishKm.get() * 1000, 'finish');
@@ -693,7 +728,7 @@ $('#btnShowHist').onclick = () => { histShown = !histShown; showHistory(histShow
 $('#btnClearHist').onclick = () => { if (confirm('Delete all saved routes?')) { history = []; store.set('history', history); showHistory(false); renderSettings(); } };
 
 // ---------- boot ----------
-if (!settings.orsKey || !settings.home) {
+if (!settings.home) {
   $('#welcome').hidden = false;
   openSettings();
 }
