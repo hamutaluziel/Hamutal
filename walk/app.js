@@ -1,8 +1,8 @@
 'use strict';
-const APP_VERSION = '5';
+const APP_VERSION = '6';
 // Never fail silently: show any unexpected error on screen.
-window.addEventListener('error', e => { try { toast('Error: ' + (e.message || e), 8000); } catch {} });
-window.addEventListener('unhandledrejection', e => { try { toast('Error: ' + ((e.reason && e.reason.message) || e.reason), 8000); } catch {} });
+window.addEventListener('error', e => { try { errorToast('Error: ' + (e.message || e)); } catch {} });
+window.addEventListener('unhandledrejection', e => { try { errorToast('Error: ' + ((e.reason && e.reason.message) || e.reason)); } catch {} });
 function fetchT(url, init = {}, ms = 20000) {
   const c = new AbortController(); const t = setTimeout(() => c.abort(), ms);
   return fetch(url, { ...init, signal: c.signal }).finally(() => clearTimeout(t));
@@ -122,14 +122,19 @@ function shapeWaypoints(S, E, target, shape) {
 
 // ---------- OpenRouteService ----------
 // The service moved to api.heigit.org/openrouteservice; the old host is kept as a fallback.
-const ORS_BASES = ['https://api.heigit.org/openrouteservice', 'https://api.openrouteservice.org'];
-let orsBase = store.get('orsBase', ORS_BASES[0]);
+const ORS_BASES = ['https://api.heigit.org/openrouteservice']; // api.openrouteservice.org now answers 410 Gone
+let orsBase = ORS_BASES[0];
 async function orsFetch(path, init) {
   const order = [orsBase, ...ORS_BASES.filter(b => b !== orsBase)];
   let lastErr;
   for (const b of order) {
     try {
-      const r = await fetchT(b + path, init);
+      let r = await fetchT(b + path, init);
+      if ((r.status === 401 || r.status === 403) && settings.orsKey && !/[?&]api_key=/.test(path)) {
+        // the gateway also takes the key as a query parameter; try that before giving up
+        const r2 = await fetchT(b + path + (path.includes('?') ? '&' : '?') + 'api_key=' + encodeURIComponent(settings.orsKey), init);
+        if (r2.ok || (r2.status !== 401 && r2.status !== 403)) r = r2;
+      }
       if (r.status === 404) { lastErr = r; continue; }
       if (b !== orsBase) { orsBase = b; store.set('orsBase', b); }
       return r;
@@ -167,7 +172,7 @@ async function orsRoute(pts, bigRadius) {
   }
   const err = await res.json().catch(() => ({}));
   const code = err.error && err.error.code;
-  if (res.status === 401 || res.status === 403) throw new UserError('Your OpenRouteService key was rejected. Check it in Settings.');
+  if (res.status === 401 || res.status === 403) throw new UserError('The routing service rejected your key. Open Settings, delete the key, and paste it again from your HeiGIT page (copy icon next to Basic Key).');
   if (res.status === 429) throw new UserError('Routing limit reached for now. Try again in a minute.');
   if (code === 2010 && !bigRadius) return orsRoute(pts, true);
   if (!orsLite && res.status === 400 && code !== 2010 && code !== 2004) { orsLite = true; return orsRoute(pts, bigRadius); }
@@ -368,7 +373,10 @@ const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const fmtKm = m => (m / 1000).toFixed(m < 10000 ? 2 : 1);
 let toastT;
-function toast(msg, ms = 4000) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, ms); }
+function toast(msg, ms = 4000) { const t = $('#toast'); t.classList.remove('err'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, ms); }
+// Errors stay on screen until tapped, so they can't be missed.
+function errorToast(msg) { const t = $('#toast'); clearTimeout(toastT); t.classList.add('err'); t.textContent = msg; t.hidden = false; }
+document.getElementById('toast').addEventListener('click', () => { $('#toast').hidden = true; });
 function setBusy(on, msg) { $('#busy').hidden = !on; if (msg) $('#busyMsg').textContent = msg; }
 function view(name) { for (const v of ['Plan', 'Result', 'Live']) $('#view' + v).hidden = v !== name; $('#sheet').classList.toggle('compact', name === 'Live'); }
 
@@ -476,7 +484,7 @@ async function run(fn) {
     console.error(e);
     const msg = e instanceof UserError ? e.message : 'Something went wrong: ' + e.message;
     if (!$('#settings').hidden) { const w = $('#welcome'); w.textContent = msg; w.hidden = false; w.classList.add('alert'); $('#settings .card').scrollTop = 0; }
-    else toast(msg, 6000);
+    else errorToast(msg);
   }
   finally { setBusy(false); }
 }

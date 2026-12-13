@@ -123,3 +123,5 @@ input[type=range] { width: 100%; accent-color: var(--ink); margin: 4px 0 0; }
 .altsHead { font-size: 12px; color: var(--muted); }
 .alt { text-align: left; border: 1px solid var(--line); background: var(--bg); border-radius: 10px; padding: 10px 12px; font-size: 14px; }
 .alt.on { border-color: var(--ink); font-weight: 600; }
+#toast.err { background: #b42318; padding-right: 40px; }
+#toast.err::after { content: '×'; position: absolute; right: 14px; top: 8px; font-size: 22px; line-height: 1; opacity: .8; }
