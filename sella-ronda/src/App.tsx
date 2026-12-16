@@ -532,12 +532,75 @@ export function App() {
     const [wxError, setWxError] = useState(false);
     const [cams, setCams] = useState<Record<string, CamState>>({});
     const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
+    const [busy, setBusy] = useState(false);
+    const [, setTick] = useState(0);
     const objectUrls = useRef<string[]>([]);
+    const loading = useRef(false);
+    const lastLoad = useRef(0);
     const [placeId, setPlaceId] = useState<string>(() => window.location.hash.slice(1));
 
+    // Every request gets a time limit, so one slow server can never freeze the page.
+    const fetchT = (url: string, ms: number): Promise<Response> => {
+        const ctl = new AbortController();
+        const t = window.setTimeout(() => ctl.abort(), ms);
+        return fetch(url, { cache: 'no-store', signal: ctl.signal }).finally(() => window.clearTimeout(t));
+    };
+
+    // Webcams load on their own, after the snow data, and never hold up the "Updated" time.
+    const loadCams = useCallback(async () => {
+        const stamp = Date.now();
+        const entries: [string, string][] = [];
+        PLACES.forEach((p) => p.cams.forEach((c) => { if (c.img) entries.push([c.img, c.img.startsWith('pano:') ? c.img : `${c.img}?t=${stamp}`]); }));
+        setCams((prev) => {
+            const next = { ...prev };
+            entries.forEach(([key]) => { if (!next[key]) next[key] = 'loading'; });
+            return next;
+        });
+        await Promise.all(entries.map(async ([key, url]) => {
+            try {
+                let target = url;
+                if (url.startsWith('pano:')) {
+                    const id = url.slice(5);
+                    const seq = await (await fetchT(`https://api.panomax.com/1.0/cams/${id}/images/sequence`, 10000)).json();
+                    const days = seq.days || [];
+                    const candidates: string[] = [];
+                    for (let d = days.length - 1; d >= 0 && candidates.length < 3; d -= 1) {
+                        const imgs = (days[d].images || []).filter((i: { available: boolean }) => i.available).reverse();
+                        imgs.slice(0, 3 - candidates.length).forEach((last: { time: string }) => {
+                            candidates.push(`https://panodata${days[d].storage}.panomax.com/cams/${id}/${String(days[d].date).replace(/-/g, '/')}/${String(last.time).replace(/:/g, '-')}_optimized.jpg`);
+                        });
+                    }
+                    if (!candidates.length) throw new Error('no frame');
+                    let okUrl = '';
+                    for (const c of candidates) {
+                        try {
+                            const probe = await fetchT(c, 8000);
+                            if (probe.ok) { okUrl = c; break; }
+                        } catch { /* try the previous frame */ }
+                    }
+                    if (!okUrl) throw new Error('no frame');
+                    target = okUrl;
+                }
+                const res = await fetchT(target, 12000);
+                if (!res.ok) throw new Error(String(res.status));
+                const blob = await res.blob();
+                if (!blob.type.startsWith('image/')) throw new Error(blob.type);
+                const obj = URL.createObjectURL(blob);
+                objectUrls.current.push(obj);
+                setCams((prev) => ({ ...prev, [key]: obj }));
+            } catch {
+                // Keep the last good frame if a refresh fails; only show "offline" if there never was one.
+                setCams((prev) => (prev[key] && prev[key] !== 'loading' && prev[key] !== 'error' ? prev : { ...prev, [key]: 'error' }));
+            }
+        }));
+    }, []);
+
     const loadAll = useCallback(async () => {
+        if (loading.current) return;
+        loading.current = true;
+        setBusy(true);
         try {
-            const res = await fetch(wxUrl(), { cache: 'no-store' });
+            const res = await fetchT(wxUrl(), 20000);
             if (!res.ok) throw new Error(String(res.status));
             const data = await res.json();
             const arr = Array.isArray(data) ? data : [data];
@@ -557,61 +620,40 @@ export function App() {
             });
             setWx(next);
             setWxError(false);
+            setUpdatedAt(new Date());
         } catch {
             setWxError(true);
+        } finally {
+            lastLoad.current = Date.now();
+            loading.current = false;
+            setBusy(false);
         }
-        const stamp = Date.now();
-        const entries: [string, string][] = [];
-        PLACES.forEach((p) => p.cams.forEach((c) => { if (c.img) entries.push([c.img, c.img.startsWith('pano:') ? c.img : `${c.img}?t=${stamp}`]); }));
-        setCams((prev) => {
-            const next = { ...prev };
-            entries.forEach(([key]) => { if (!next[key]) next[key] = 'loading'; });
-            return next;
-        });
-        await Promise.all(entries.map(async ([key, url]) => {
-            try {
-                let target = url;
-                if (url.startsWith('pano:')) {
-                    const id = url.slice(5);
-                    const seq = await (await fetch(`https://api.panomax.com/1.0/cams/${id}/images/sequence`, { cache: 'no-store' })).json();
-                    const days = seq.days || [];
-                    const candidates: string[] = [];
-                    for (let d = days.length - 1; d >= 0 && candidates.length < 4; d -= 1) {
-                        const imgs = (days[d].images || []).filter((i: { available: boolean }) => i.available).reverse();
-                        imgs.slice(0, 4 - candidates.length).forEach((last: { time: string }) => {
-                            candidates.push(`https://panodata${days[d].storage}.panomax.com/cams/${id}/${String(days[d].date).replace(/-/g, '/')}/${String(last.time).replace(/:/g, '-')}_optimized.jpg`);
-                        });
-                    }
-                    if (!candidates.length) throw new Error('no frame');
-                    let okUrl = '';
-                    for (const c of candidates) {
-                        try {
-                            const probe = await fetch(c, { cache: 'no-store' });
-                            if (probe.ok) { okUrl = c; break; }
-                        } catch { /* try the previous frame */ }
-                    }
-                    if (!okUrl) throw new Error('no frame');
-                    target = okUrl;
-                }
-                const res = await fetch(target, { cache: 'no-store' });
-                if (!res.ok) throw new Error(String(res.status));
-                const blob = await res.blob();
-                if (!blob.type.startsWith('image/')) throw new Error(blob.type);
-                const obj = URL.createObjectURL(blob);
-                objectUrls.current.push(obj);
-                setCams((prev) => ({ ...prev, [key]: obj }));
-            } catch {
-                setCams((prev) => ({ ...prev, [key]: 'error' }));
-            }
-        }));
-        setUpdatedAt(new Date());
-    }, []);
+        loadCams();
+    }, [loadCams]);
 
     useEffect(() => {
         loadAll();
         const id = window.setInterval(loadAll, 10 * 60 * 1000);
+        // Keeps the "x min ago" label current.
+        const tick = window.setInterval(() => setTick((n) => n + 1), 30 * 1000);
+        // Phones pause a page in the background and restore it as it was: reload when it comes back.
+        const back = () => {
+            setTick((n) => n + 1);
+            if (document.visibilityState === 'visible' && Date.now() - lastLoad.current > 5 * 60 * 1000) loadAll();
+        };
+        const onShow = (e: PageTransitionEvent) => { if (e.persisted) loadAll(); else back(); };
+        document.addEventListener('visibilitychange', back);
+        window.addEventListener('focus', back);
+        window.addEventListener('pageshow', onShow);
         const urls = objectUrls.current;
-        return () => { window.clearInterval(id); urls.forEach((u) => URL.revokeObjectURL(u)); };
+        return () => {
+            window.clearInterval(id);
+            window.clearInterval(tick);
+            document.removeEventListener('visibilitychange', back);
+            window.removeEventListener('focus', back);
+            window.removeEventListener('pageshow', onShow);
+            urls.forEach((u) => URL.revokeObjectURL(u));
+        };
     }, [loadAll]);
 
     // A place page lives at #<place-id>, so the phone's back button works.
@@ -628,14 +670,18 @@ export function App() {
     const up = live.filter((p) => p.elevation >= UP);
     const down = live.filter((p) => p.elevation < UP);
     const depths = (list: Place[]) => list.map((p) => depthOf(wx[p.id])).filter((v): v is number => v !== null);
-    const updated = updatedAt ? `Updated ${timeFmt.format(updatedAt)}` : 'Loading live data…';
+    const ago = (d: Date): string => {
+        const m = Math.floor((Date.now() - d.getTime()) / 60000);
+        return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : `${Math.floor(m / 60)} h ago`;
+    };
+    const updated = busy ? 'Refreshing…' : updatedAt ? `Updated ${timeFmt.format(updatedAt)} · ${ago(updatedAt)}` : 'Loading live data…';
 
     const header = (
         <div className="sr-nav">
             {placeId && PLACES.some((p) => p.id === placeId)
                 ? <button type="button" className="sr-back" onClick={goHome}>← Sella Ronda</button>
                 : <span className="sr-brand">Sella Ronda</span>}
-            <span className="sr-upd">{updated}<button type="button" className="sr-refresh" onClick={loadAll}>Refresh</button></span>
+            <span className="sr-upd" aria-live="polite">{updated}<button type="button" className="sr-refresh" onClick={() => { loadAll(); }} disabled={busy}>Refresh</button></span>
         </div>
     );
     const error = wxError ? <p className="sr-err">Weather data did not load. Check the connection and press Refresh.</p> : null;
