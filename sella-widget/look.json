@@ -1,0 +1,15 @@
+{
+  "level": 3,
+  "use": "personal",
+  "core": "Fresh snow coming on the Sella Ronda: the biggest snow day ahead and its cm, snow on the ground on the mountain (2,000 m and up) and in the villages, temperature now, the next 10 days of new snow, every place with its snow",
+  "asked": "the same look as her Sella Ronda dashboard: ice-blue field, black ink, Helvetica bold, square shapes, no red, a quick glance and no diagrams to study",
+  "theme": false,
+  "build": "weather",
+  "things": ["snow stake with cm marks", "piste sign", "lift ticket", "weather board at a lift station", "the Sellaronda loop sign, orange and green", "a snowflake"],
+  "ideas": [
+    {"name": "Ice field glance", "body": "flat ice-blue ground, black ink; a headline in words, then a row of 10 day columns, the biggest day an inverted black block", "holds": "headline says when the big snow comes; the black block holds its cm; stats line holds mountain and village snow", "detail": "no charts, no boxes, only words, numbers and flakes", "own": false, "ground": "#9AD4FF #000000 #FFFFFF #5A7A8F, dark twin #0E2433", "type": "default", "rows": "place name left, snow on the ground and new snow in blue-black right", "fit": 5, "calm": false},
+    {"name": "Snow stake", "body": "navy ground with a white measuring stake, the snow a white block reaching its depth", "holds": "stake height = snow on the mountain, a tag on top = new snow coming", "detail": "no forecast strip in small", "own": true, "ground": "#0B1726 #FFFFFF #7CC4FF #3D5D80, dark twin #0B1726", "type": "default", "rows": "stake column per stop", "fit": 3, "calm": false},
+    {"name": "Loop sign", "body": "black ground with the Sellaronda loop as an orange and a green line, stops as squares", "holds": "each stop square carries its cm", "detail": "no day strip", "own": true, "ground": "#000000 #FF7A1A #1AA957 #FFFFFF, dark twin #000000", "type": "default", "rows": "stop name with cm", "fit": 2, "calm": false},
+    {"name": "Plain card", "body": "white card, black ink, gray labels, blue only for new snow numbers", "holds": "big number for the biggest snow day, a line for mountain snow", "detail": "no flakes, no blocks", "own": false, "ground": "#FFFFFF #000000 #6B6B6B #1F5BD6, dark twin #111111", "type": "default", "rows": "name, cm, +cm", "fit": 4, "calm": true}
+  ]
+}
