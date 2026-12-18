@@ -9,7 +9,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Screenshot Pages site
+      - name: Wait for the page to be published
+        run: |
+          for i in $(seq 1 40); do c=$(curl -s -o /dev/null -w '%{http_code}' https://hamutaluziel.github.io/Hamutal/dolomiti/); echo "$c"; [ "$c" = 200 ] && break; sleep 15; done
+      - name: Screenshot at iPhone size
         run: |
           npm i -s playwright@1.48.2 >/dev/null 2>&1 && npx playwright install --with-deps chromium >/dev/null 2>&1
           cat > shot.js <<'JS'
@@ -18,18 +21,21 @@ jobs:
             const b = await chromium.launch();
             const p = await b.newPage({ ...devices['iPhone 13'] });
             p.on('pageerror', e => console.log('PAGEERROR', e.message));
-            const r = await p.goto('https://hamutaluziel.github.io/Hamutal/', { waitUntil: 'load', timeout: 45000 });
-            console.log('status', r.status(), 'type', r.headers()['content-type'], 'url', p.url());
+            const r = await p.goto('https://hamutaluziel.github.io/Hamutal/dolomiti/', { waitUntil: 'load', timeout: 45000 });
+            console.log('status', r.status());
             await p.waitForTimeout(12000);
-            console.log('title', await p.title());
-            console.log('imgs', await p.$$eval('img', a => a.length + ' loaded ' + a.filter(i => i.complete && i.naturalWidth > 0).length));
-            console.log('text', (await p.innerText('body')).slice(0, 600).replace(/\s+/g, ' '));
-            await p.screenshot({ path: 'shot-pages.png' });
+            console.log('updated', await p.textContent('#updated').catch(e => 'ERR'));
+            console.log('imgs', await p.$$eval('.cams img', a => a.length + ' loaded ' + a.filter(i => i.complete && i.naturalWidth > 0).length));
+            console.log('gauge', await p.$$eval('.g-row', r => r.map(x => x.innerText.replace(/\s+/g, ' ')).join(' | ')).catch(e => 'ERR'));
+            await p.screenshot({ path: 'shot-top.png' });
+            await p.evaluate(() => document.querySelector('#cams').scrollIntoView());
+            await p.waitForTimeout(1500);
+            await p.screenshot({ path: 'shot-cams.png' });
             await b.close();
           })();
           JS
           node shot.js
-      - name: Save screenshot
+      - name: Save screenshots
         run: |
           mkdir -p probe-shots && mv shot-*.png probe-shots/
           git config user.name probe && git config user.email probe@users.noreply.github.com
