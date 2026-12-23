@@ -1,0 +1,295 @@
+// The camera viewer: look around, zoom, and turn the hours back on cameras that keep their frames.
+const API = 'https://api.panomax.com/1.0/cams/';
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const pad = (s) => String(s).padStart(2, '0');
+
+export const romeToday = (shift = 0) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' }).format(new Date(Date.now() + shift * 86400e3));
+const bucket = () => Math.floor(Date.now() / 300e3); // a new picture address every 5 minutes
+
+// The newest picture of a camera. size: 'small' for tiles, 'large' for the viewer.
+export function latest(cam, size) {
+  if (cam.kind === 'round') return `https://panodata.panomax.com/cams/${cam.pano}/recent_${size === 'large' ? 'default' : 'optimized'}.jpg?t=${bucket()}`;
+  return `${cam.src}?t=${bucket()}`;
+}
+const frameUrl = (cam, f, size) => `https://panodata${f.storage}.panomax.com/cams/${cam.pano}/${f.date.replace(/-/g, '/')}/${f.time.replace(/:/g, '-')}_${size}.jpg`;
+
+const seqs = new Map();
+async function frames(cam) {
+  const kept = seqs.get(cam.id);
+  if (kept && Date.now() - kept.at < 300e3) return kept.list;
+  const res = await fetch(`${API}${cam.pano}/images/sequence`);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const { days = [] } = await res.json();
+  const all = days.slice(-2).flatMap((d) => (d.images || []).filter((i) => i.available)
+    .map((i) => ({ date: d.date, time: i.time, storage: d.storage, ms: Date.parse(`${d.date}T${i.time}Z`) })));
+  const last = all.at(-1)?.ms ?? 0;
+  const list = all.filter((f) => last - f.ms <= 86400e3);
+  seqs.set(cam.id, { at: Date.now(), list });
+  return list;
+}
+
+const loadImg = (src) => new Promise((ok, no) => {
+  const img = new Image();
+  img.referrerPolicy = 'no-referrer';
+  img.onload = () => ok(img);
+  img.onerror = () => no(new Error('picture'));
+  img.src = src;
+});
+
+export function createViewer(root, { onFull }) {
+  const $ = (s) => root.querySelector(s);
+  const stage = $('.stage');
+  const range = $('#hours');
+  const timeOut = $('#frame-time');
+  const play = $('#play');
+  const live = $('#live');
+  const status = $('#cam-status');
+  const zoomBtn = $('#zoom');
+
+  let cam = null;
+  let list = [];
+  let layer = null;
+  let ratio = 1;
+  let x = 0; let y = 0; let z = 1; let w = 0; let h = 0;
+  let turn = 0; // guards against late answers
+  let playing = false;
+
+  const box = () => ({ W: stage.clientWidth, H: stage.clientHeight });
+  function size() {
+    const { W, H } = box();
+    h = Math.max(H, W / ratio) * z;
+    w = h * ratio;
+  }
+  function place() {
+    if (!layer) return;
+    const { W, H } = box();
+    if (cam.kind === 'round') x = ((x % w) + w) % w; else x = Math.min(Math.max(x, 0), Math.max(0, w - W));
+    y = Math.min(Math.max(y, 0), Math.max(0, h - H));
+    layer.style.height = `${h}px`;
+    layer.style.transform = `translate3d(${-x}px,${-y}px,0)`;
+  }
+  function lookAt(f) { size(); x = f * w - box().W / 2; y = (h - box().H) / 2; place(); }
+
+  function put(img, soft) {
+    const next = document.createElement('div');
+    next.className = 'layer';
+    const r = img.naturalWidth / img.naturalHeight;
+    const same = layer && Math.abs(r - ratio) < 0.02;
+    next.append(img);
+    if (cam.kind === 'round') { const twin = img.cloneNode(); twin.alt = ''; next.append(twin); }
+    img.alt = '';
+    const old = layer;
+    layer = next;
+    ratio = r;
+    stage.append(next);
+    if (same) { size(); place(); } else lookAt(cam.look);
+    if (soft && old && !calm.matches) {
+      next.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 350, easing: 'ease-out' }).finished.finally(() => old.remove());
+    } else old?.remove();
+    stage.classList.remove('waiting');
+  }
+
+  const labelOf = (f) => {
+    const day = f.date === romeToday() ? '' : f.date === romeToday(-1) ? 'Yesterday ' : `${new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${f.date}T12:00Z`))} `;
+    return `${day}${f.time.slice(0, 5)}`;
+  };
+  function tellTime() {
+    const f = list[+range.value];
+    if (!f) return;
+    const label = labelOf(f);
+    const end = +range.value === list.length - 1;
+    timeOut.textContent = label;
+    range.setAttribute('aria-valuetext', label);
+    range.style.setProperty('--at', `${(range.value / Math.max(1, list.length - 1)) * 100}%`);
+    live.hidden = end;
+  }
+
+  function ticks() {
+    const el = $('.ticks');
+    el.replaceChildren();
+    if (!list.length) return;
+    const every = el.clientWidth < 520 ? 6 : 3;
+    list.forEach((f, i) => {
+      const hour = +f.time.slice(0, 2);
+      if (hour % every || (i && list[i - 1].time.slice(0, 2) === f.time.slice(0, 2))) return;
+      const at = (i / (list.length - 1)) * 100;
+      if (at < 3 || at > 97) return;
+      const s = document.createElement('span');
+      s.textContent = `${pad(hour)}:00`;
+      s.style.left = `${at}%`;
+      el.append(s);
+    });
+  }
+
+  let settle;
+  async function showFrame(i, sharp = true) {
+    const f = list[i];
+    if (!f) return;
+    range.value = i;
+    tellTime();
+    const mine = ++turn;
+    clearTimeout(settle);
+    try {
+      const img = await loadImg(frameUrl(cam, f, 'optimized'));
+      if (mine !== turn) return;
+      put(img, false);
+    } catch { /* a missing frame: keep the one before it */ }
+    if (sharp) {
+      settle = setTimeout(async () => {
+        try { const img = await loadImg(frameUrl(cam, f, 'default')); if (mine === turn) put(img, false); } catch { /* the small one stays */ }
+      }, 350);
+    }
+  }
+
+  function stop() { playing = false; play.setAttribute('aria-label', 'Play the last 24 hours'); play.classList.remove('on'); }
+  async function run() {
+    if (playing) { stop(); showFrame(+range.value); return; }
+    playing = true;
+    play.classList.add('on');
+    play.setAttribute('aria-label', 'Stop');
+    const who = cam;
+    const step = Math.max(1, Math.round(list.length / 60));
+    let i = +range.value >= list.length - 1 ? 0 : +range.value;
+    while (playing && cam === who) {
+      const wait = new Promise((r) => { setTimeout(r, calm.matches ? 700 : 170); });
+      await Promise.all([showFrame(i, false), wait]);
+      if (i >= list.length - 1) break;
+      i = Math.min(list.length - 1, i + step);
+    }
+    if (cam === who && playing) { stop(); showFrame(+range.value); }
+  }
+
+  async function setCam(next) {
+    stop();
+    cam = next;
+    list = [];
+    const mine = ++turn;
+    clearTimeout(settle);
+    z = 1; zoomBtn.setAttribute('aria-pressed', 'false');
+    root.dataset.history = 'no';
+    timeOut.textContent = 'Latest picture';
+    live.hidden = true;
+    status.textContent = '';
+    stage.classList.add('waiting');
+    stage.setAttribute('aria-label', `Live picture from ${cam.title}. Use the arrow keys to look around.`);
+
+    if (cam.kind === 'round') {
+      frames(cam).then((l) => {
+        if (cam !== next || l.length < 6) return;
+        list = l;
+        range.max = l.length - 1;
+        range.value = l.length - 1;
+        root.dataset.history = 'yes';
+        tellTime();
+        ticks();
+      }).catch(() => { /* the latest picture still shows */ });
+    }
+    try {
+      if (cam.kind === 'round') {
+        const quick = await loadImg(latest(cam, 'small'));
+        if (mine !== turn) return;
+        put(quick, true);
+      }
+      const img = await loadImg(latest(cam, 'large'));
+      if (mine !== turn) return;
+      put(img, cam.kind !== 'round');
+    } catch {
+      if (mine !== turn || (layer && cam.kind === 'round' && !stage.classList.contains('waiting'))) return;
+      layer?.remove(); layer = null;
+      stage.classList.remove('waiting');
+      status.textContent = 'This camera is not answering right now. Try the next one, or open its own site.';
+    }
+  }
+
+  // A newer picture, without moving the view. Skipped while someone is looking at an earlier hour.
+  async function refresh() {
+    if (!cam || playing || (list.length && +range.value < list.length - 1)) return;
+    const mine = ++turn;
+    const who = cam;
+    try {
+      const img = await loadImg(latest(cam, 'large'));
+      if (mine === turn) put(img, true);
+      if (who.kind === 'round') {
+        const l = await frames(who);
+        if (cam === who && mine === turn && l.length) { list = l; range.max = l.length - 1; range.value = l.length - 1; tellTime(); ticks(); }
+      }
+    } catch { /* keep the picture we have */ }
+  }
+
+  // Looking around
+  let drag = null;
+  let glide = 0;
+  stage.addEventListener('pointerdown', (e) => {
+    if (!layer || e.button) return;
+    cancelAnimationFrame(glide);
+    drag = { px: e.clientX, py: e.clientY, v: 0, t: e.timeStamp };
+    stage.setPointerCapture(e.pointerId);
+    stage.classList.add('held');
+    root.classList.add('moved');
+  });
+  stage.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    const dx = e.clientX - drag.px;
+    const dt = Math.max(1, e.timeStamp - drag.t);
+    drag.v = 0.7 * drag.v + 0.3 * (dx / dt);
+    x -= dx; y -= e.clientY - drag.py;
+    drag.px = e.clientX; drag.py = e.clientY; drag.t = e.timeStamp;
+    place();
+  });
+  const drop = (e) => {
+    if (!drag) return;
+    let v = e.timeStamp - drag.t > 80 ? 0 : drag.v * 16;
+    drag = null;
+    stage.classList.remove('held');
+    if (calm.matches) return;
+    const go = () => { if (Math.abs(v) < 0.3) return; x -= v; v *= 0.94; place(); glide = requestAnimationFrame(go); };
+    go();
+  };
+  stage.addEventListener('pointerup', drop);
+  stage.addEventListener('pointercancel', drop);
+  stage.addEventListener('keydown', (e) => {
+    const step = { ArrowLeft: [-120, 0], ArrowRight: [120, 0], ArrowUp: [0, -80], ArrowDown: [0, 80] }[e.key];
+    if (!step || !layer || (step[1] && z === 1)) return;
+    e.preventDefault();
+    x += step[0]; y += step[1];
+    root.classList.add('moved');
+    place();
+  });
+  zoomBtn.addEventListener('click', () => {
+    if (!layer) return;
+    const { W, H } = box();
+    const cx = (x + W / 2) / w; const cy = (y + H / 2) / h;
+    z = z === 1 ? 2.2 : 1;
+    zoomBtn.setAttribute('aria-pressed', String(z > 1));
+    stage.classList.toggle('zoomed', z > 1);
+    size(); x = cx * w - W / 2; y = cy * h - H / 2; place();
+  });
+
+  range.addEventListener('input', () => { if (playing) stop(); showFrame(+range.value); });
+  play.addEventListener('click', run);
+  live.addEventListener('click', () => { stop(); showFrame(list.length - 1); range.focus(); });
+  new ResizeObserver(() => {
+    if (!layer) return;
+    const f = (x + box().W / 2) / w;
+    size(); x = f * w - box().W / 2; place(); ticks();
+  }).observe(stage);
+
+  // Full screen is the page's own, because iPhones have none for pictures.
+  let opener = null;
+  const isFull = () => root.classList.contains('full');
+  function full(on, from) {
+    if (on === isFull()) return;
+    if (on) { opener = from || document.activeElement; history.pushState({ full: true }, ''); } else stop();
+    root.classList.toggle('full', on);
+    document.documentElement.classList.toggle('locked', on);
+    document.querySelectorAll('[data-behind]').forEach((el) => { el.inert = on; });
+    onFull(on);
+    if (on) $('#full').focus({ preventScroll: true }); else opener?.focus({ preventScroll: true });
+  }
+  const leave = () => { if (history.state?.full) history.back(); else full(false); };
+  addEventListener('popstate', () => { if (isFull()) full(false); });
+  addEventListener('keydown', (e) => { if (e.key === 'Escape' && isFull()) leave(); });
+  $('#full').addEventListener('click', (e) => (isFull() ? leave() : full(true, e.currentTarget)));
+
+  return { setCam, refresh, openFull: (from) => full(true, from), get cam() { return cam; } };
+}

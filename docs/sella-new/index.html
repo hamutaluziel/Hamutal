@@ -1,13 +1,139 @@
 <!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Sella Ronda snow</title>
-    <script type="module" crossorigin src="./assets/index-R_NKM-gt.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-D4qoFp1H.css">
-  </head>
-  <body>
-    <div id="root"></div>
-  </body>
+<html lang="en" data-light="day">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sella Ronda live</title>
+<meta name="description" content="Live cameras, snow and a ten-day forecast around the Sella Ronda in the Dolomites.">
+<meta name="theme-color" content="#16213a">
+<meta name="apple-mobile-web-app-title" content="Sella Ronda">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..700&display=swap">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<a class="skip" href="#snow" data-behind>Skip to the snow report</a>
+
+<header class="top" data-behind>
+  <h1>Sella Ronda</h1>
+  <nav aria-label="Page">
+    <a href="#snow">Snow</a><a href="#map">Map</a><a href="#cameras">Cameras</a>
+  </nav>
+</header>
+
+<main>
+  <section class="hero" aria-label="Live camera">
+    <div class="viewer" id="viewer" data-history="no">
+      <div class="stage waiting" tabindex="0" role="application"></div>
+      <div class="shade" aria-hidden="true"></div>
+      <p class="hint" aria-hidden="true">Drag to look around</p>
+      <p class="cam-status" id="cam-status" role="status"></p>
+      <div class="board">
+        <div class="who">
+          <h2 id="cam-title"></h2>
+          <p id="cam-facts"></p>
+        </div>
+        <div class="tools">
+          <button type="button" id="prev" aria-label="Previous camera"><svg viewBox="0 0 24 24"><path d="M15 4 7 12l8 8"/></svg></button>
+          <button type="button" id="next" aria-label="Next camera"><svg viewBox="0 0 24 24"><path d="m9 4 8 8-8 8"/></svg></button>
+          <button type="button" id="star" aria-pressed="false" aria-label="Save this camera"><svg viewBox="0 0 24 24"><path d="m12 3.5 2.6 5.6 6.1.7-4.5 4.2 1.2 6-5.4-3-5.4 3 1.2-6-4.5-4.2 6.1-.7z"/></svg></button>
+          <button type="button" id="zoom" aria-pressed="false" aria-label="Zoom in"><svg viewBox="0 0 24 24"><path d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5 21 21M7.5 10.5h6M10.5 7.5v6"/></svg></button>
+          <button type="button" id="full" aria-label="Full screen"><svg viewBox="0 0 24 24"><path class="out" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><path class="in" d="m5 5 14 14M19 5 5 19"/></svg></button>
+        </div>
+        <div class="time">
+          <button type="button" id="play" aria-label="Play the last 24 hours"><svg viewBox="0 0 24 24"><path class="go" d="M7 4.5v15l12-7.5z"/><path class="no" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button>
+          <div class="clock"><output id="frame-time" for="hours">Latest picture</output><button type="button" id="live" hidden>Back to live</button></div>
+          <div class="rail">
+            <label class="sr" for="hours">Time of the picture, last 24 hours</label>
+            <input type="range" id="hours" min="0" max="0" step="1" value="0">
+            <div class="ticks" aria-hidden="true"></div>
+          </div>
+          <a id="cam-page" target="_blank" rel="noopener">Camera site</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div data-behind>
+  <section id="snow" class="now" aria-live="polite">
+    <h2 id="now-title">Reading the snow report</h2>
+    <p class="lead" id="now-lead"></p>
+    <p class="notice" id="notice" hidden><span></span> <button type="button" id="retry">Try again</button></p>
+    <div class="now-grid" id="now-grid" hidden>
+      <div>
+        <h3 id="falls-title"></h3>
+        <ul class="falls" id="falls"></ul>
+      </div>
+      <dl class="sums" id="sums"></dl>
+    </div>
+  </section>
+
+  <section class="days" id="forecast" hidden>
+    <div class="head">
+      <h2>Ten days of new snow</h2>
+      <label class="pick">Show <select id="source"></select></label>
+    </div>
+    <div class="stakes" id="stakes" role="group" aria-label="New snow per day. Choose a day for details."></div>
+    <div class="day" id="day" aria-live="polite"></div>
+  </section>
+
+  <section id="map" class="map">
+    <div class="head">
+      <h2>Around the Sella</h2>
+      <div class="seg" role="group" aria-label="What the map shows">
+        <button type="button" data-layer="depth" aria-pressed="true">On the ground</button>
+        <button type="button" data-layer="fresh" aria-pressed="false">Next 10 days</button>
+        <button type="button" data-layer="temp" aria-pressed="false">Temperature</button>
+      </div>
+    </div>
+    <div class="map-body">
+      <div class="relief" id="relief">
+        <canvas id="terrain" aria-hidden="true"></canvas>
+        <div class="pins" id="pins" role="group" aria-label="Places on the map"></div>
+        <p class="relief-note" id="relief-note" role="status">Building the mountains</p>
+        <div class="relief-tools">
+          <button type="button" data-map="left" aria-label="Turn left"><svg viewBox="0 0 24 24"><path d="M8 4 4 8l4 4M4.5 8H14a6 6 0 0 1 0 12H8"/></svg></button>
+          <button type="button" data-map="right" aria-label="Turn right"><svg viewBox="0 0 24 24"><path d="m16 4 4 4-4 4M19.5 8H10a6 6 0 0 0 0 12h6"/></svg></button>
+          <button type="button" data-map="in" aria-label="Closer"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+          <button type="button" data-map="out" aria-label="Further away"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+        </div>
+      </div>
+      <article class="place" id="place" aria-live="polite"></article>
+    </div>
+    <details class="table" id="table" hidden>
+      <summary>All 28 places in a table</summary>
+      <div class="scroll"><table>
+        <thead><tr>
+          <th scope="col" aria-sort="none"><button type="button" data-sort="name">Place</button></th>
+          <th scope="col" aria-sort="descending"><button type="button" data-sort="depth">Ground</button></th>
+          <th scope="col" aria-sort="none"><button type="button" data-sort="sum">10 days</button></th>
+          <th scope="col" aria-sort="none"><button type="button" data-sort="temp">Now</button></th>
+        </tr></thead>
+        <tbody id="rows"></tbody>
+      </table></div>
+    </details>
+  </section>
+
+  <section id="cameras" class="cams">
+    <div class="head">
+      <h2>Every camera, right now</h2>
+      <p id="cams-time"></p>
+    </div>
+    <div class="chips" id="chips" role="group" aria-label="Filter cameras"></div>
+    <ul class="wall" id="wall"></ul>
+    <button type="button" id="more" hidden></button>
+    <p class="empty" id="empty" hidden>No saved cameras yet. Press the star on a camera to keep it here.</p>
+    <p class="else">Only on their own sites: <span id="elsewhere"></span></p>
+  </section>
+
+  <footer>
+    <p>Weather and snow come from <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a>. Snow on the ground is a model estimate, not a resort measurement. Mountain means 2,000 m and above.</p>
+    <p>Pictures belong to Panomax, Feratel, foto-webcam.eu, it-wms, Scenari Digitali and the tourism boards of Val Gardena, Alta Badia, Val di Fassa and Arabba. Cameras marked 360° keep the last 24 hours. Times are local to the Dolomites.</p>
+    <p>The relief is built from <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">open elevation data</a>, with heights raised a little. Its snow, rock and forest are an illustration, and the tour line runs straight from stop to stop.</p>
+  </footer>
+  </div>
+</main>
+</body>
 </html>
