@@ -6,26 +6,35 @@ const pad = (s) => String(s).padStart(2, '0');
 export const romeToday = (shift = 0) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' }).format(new Date(Date.now() + shift * 86400e3));
 const bucket = () => Math.floor(Date.now() / 300e3); // a new picture address every 5 minutes
 
-// The newest picture of a camera. size: 'small' for tiles, 'large' for the viewer.
-export function latest(cam, size) {
-  if (cam.kind === 'round') return `https://panodata.panomax.com/cams/${cam.pano}/recent_${size === 'large' ? 'default' : 'optimized'}.jpg?t=${bucket()}`;
-  return `${cam.src}?t=${bucket()}`;
-}
 const frameUrl = (cam, f, size) => `https://panodata${f.storage}.panomax.com/cams/${cam.pano}/${f.date.replace(/-/g, '/')}/${f.time.replace(/:/g, '-')}_${size}.jpg`;
 
+// The frame list is the only honest clock: Panomax's short "recent" address can hand out an old picture.
 const seqs = new Map();
-async function frames(cam) {
+function frames(cam) {
   const kept = seqs.get(cam.id);
-  if (kept && Date.now() - kept.at < 300e3) return kept.list;
-  const res = await fetch(`${API}${cam.pano}/images/sequence`);
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const { days = [] } = await res.json();
-  const all = days.slice(-2).flatMap((d) => (d.images || []).filter((i) => i.available)
-    .map((i) => ({ date: d.date, time: i.time, storage: d.storage, ms: Date.parse(`${d.date}T${i.time}Z`) })));
-  const last = all.at(-1)?.ms ?? 0;
-  const list = all.filter((f) => last - f.ms <= 86400e3);
+  if (kept && Date.now() - kept.at < 240e3) return kept.list;
+  const list = (async () => {
+    const res = await fetch(`${API}${cam.pano}/images/sequence`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const { days = [] } = await res.json();
+    const all = days.slice(-2).flatMap((d) => (d.images || []).filter((i) => i.available)
+      .map((i) => ({ date: d.date, time: i.time, storage: d.storage, ms: Date.parse(`${d.date}T${i.time}Z`) })));
+    if (!all.length) throw new Error('no frames');
+    return all.filter((f) => all.at(-1).ms - f.ms <= 86400e3);
+  })();
   seqs.set(cam.id, { at: Date.now(), list });
+  list.catch(() => seqs.delete(cam.id));
   return list;
+}
+const labelOf = (f) => {
+  const day = f.date === romeToday() ? '' : f.date === romeToday(-1) ? 'Yesterday ' : `${new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${f.date}T12:00Z`))} `;
+  return `${day}${f.time.slice(0, 5)}`;
+};
+// The newest picture of a camera in a small size, with its time where the camera tells it.
+export async function newest(cam) {
+  if (cam.kind !== 'round') return { src: `${cam.src}?t=${bucket()}`, time: '' };
+  const f = (await frames(cam)).at(-1);
+  return { src: frameUrl(cam, f, 'optimized'), time: labelOf(f) };
 }
 
 const loadImg = (src) => new Promise((ok, no) => {
@@ -89,10 +98,6 @@ export function createViewer(root, { onFull }) {
     stage.classList.remove('waiting');
   }
 
-  const labelOf = (f) => {
-    const day = f.date === romeToday() ? '' : f.date === romeToday(-1) ? 'Yesterday ' : `${new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${f.date}T12:00Z`))} `;
-    return `${day}${f.time.slice(0, 5)}`;
-  };
   function tellTime() {
     const f = list[+range.value];
     if (!f) return;
@@ -173,45 +178,51 @@ export function createViewer(root, { onFull }) {
     stage.classList.add('waiting');
     stage.setAttribute('aria-label', `Live picture from ${cam.title}. Use the arrow keys to look around.`);
 
-    if (cam.kind === 'round') {
-      frames(cam).then((l) => {
-        if (cam !== next || l.length < 6) return;
-        list = l;
-        range.max = l.length - 1;
-        range.value = l.length - 1;
-        root.dataset.history = 'yes';
-        tellTime();
-        ticks();
-      }).catch(() => { /* the latest picture still shows */ });
-    }
     try {
       if (cam.kind === 'round') {
-        const quick = await loadImg(latest(cam, 'small'));
+        const l = await frames(cam);
+        if (mine !== turn) return;
+        adopt(l);
+        const f = l.at(-1);
+        const quick = await loadImg(frameUrl(cam, f, 'optimized'));
         if (mine !== turn) return;
         put(quick, true);
+        const sharp = await loadImg(frameUrl(cam, f, 'default'));
+        if (mine === turn) put(sharp, false);
+      } else {
+        const img = await loadImg(`${cam.src}?t=${bucket()}`);
+        if (mine === turn) put(img, true);
       }
-      const img = await loadImg(latest(cam, 'large'));
-      if (mine !== turn) return;
-      put(img, cam.kind !== 'round');
     } catch {
-      if (mine !== turn || (layer && cam.kind === 'round' && !stage.classList.contains('waiting'))) return;
+      if (mine !== turn || !stage.classList.contains('waiting')) return;
       layer?.remove(); layer = null;
       stage.classList.remove('waiting');
+      root.dataset.history = 'no';
       status.textContent = 'This camera is not answering right now. Try the next one, or open its own site.';
     }
+  }
+  function adopt(l) {
+    list = l;
+    range.max = l.length - 1;
+    range.value = l.length - 1;
+    root.dataset.history = l.length > 5 ? 'yes' : 'no';
+    tellTime();
+    ticks();
   }
 
   // A newer picture, without moving the view. Skipped while someone is looking at an earlier hour.
   async function refresh() {
     if (!cam || playing || (list.length && +range.value < list.length - 1)) return;
     const mine = ++turn;
-    const who = cam;
     try {
-      const img = await loadImg(latest(cam, 'large'));
-      if (mine === turn) put(img, true);
-      if (who.kind === 'round') {
-        const l = await frames(who);
-        if (cam === who && mine === turn && l.length) { list = l; range.max = l.length - 1; range.value = l.length - 1; tellTime(); ticks(); }
+      if (cam.kind === 'round') {
+        const l = await frames(cam);
+        if (mine !== turn || l.at(-1).ms === list.at(-1)?.ms) return;
+        const img = await loadImg(frameUrl(cam, l.at(-1), 'default'));
+        if (mine === turn) { put(img, true); adopt(l); }
+      } else {
+        const img = await loadImg(`${cam.src}?t=${bucket()}`);
+        if (mine === turn) put(img, true);
       }
     } catch { /* keep the picture we have */ }
   }

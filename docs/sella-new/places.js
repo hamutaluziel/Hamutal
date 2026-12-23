@@ -66,7 +66,7 @@ export const CAMS = [
   flat('padon', 'arabba', 'Arabba, Passo Padon', fer('35/6374'), AR),
   round('vescovo360', 'portavescovo', 'Porta Vescovo', 1065, 'https://portavescovo.panomax.com'),
   flat('pordoi', 'pordoi', 'Passo Pordoi', fer('35/6416'), FA),
-  round('seceda360', 'seceda', 'Seceda', 1044, VG + 'seceda-panocam/'),
+  round('seceda360', 'seceda', 'Seceda', 1044, VG + 'seceda-panocam/', 0.77),
   flat('seceda', 'seceda', 'Seceda, the Odle peaks', fer('37/6344'), VG + 'seceda-live/'),
   round('raiser360', 'colraiser', 'Col Raiser', 1226, VG + 'col-raiser-panocam/'),
   flat('raiser', 'colraiser', 'Col Raiser, close up', fer('37/6345'), VG + 'col-raiser-live/'),

@@ -1,7 +1,7 @@
-import { PLACES, placeById, VALLEYS, TOUR, CAMS, camById, ELSEWHERE } from './places.js';
-import { loadWeather, SKY } from './weather.js';
-import { createViewer, latest, romeToday } from './viewer.js';
-import { createTerrain } from './terrain.js';
+import { PLACES, placeById, VALLEYS, TOUR, CAMS, camById, ELSEWHERE } from './places.js?v=4';
+import { loadWeather, SKY } from './weather.js?v=4';
+import { createViewer, newest, romeToday } from './viewer.js?v=4';
+import { createTerrain } from './terrain.js?v=4';
 
 const $ = (s) => document.querySelector(s);
 const make = (tag, props = {}, ...kids) => { const el = Object.assign(document.createElement(tag), props); el.append(...kids); return el; };
@@ -217,9 +217,11 @@ function drawPlace() {
   const cams = CAMS.filter((c) => c.place === p.id);
   const parts = [];
   if (cams[0]) {
-    const img = make('img', { src: latest(cams[0], 'small'), alt: '', loading: 'lazy', referrerPolicy: 'no-referrer' });
+    const img = make('img', { alt: '', loading: 'lazy', referrerPolicy: 'no-referrer' });
+    img.style.objectPosition = `${cams[0].look * 100}% 50%`;
     const shot = make('button', { type: 'button', className: 'shot' }, img);
     img.onerror = () => shot.remove();
+    newest(cams[0]).then((n) => { img.src = n.src; }, () => shot.remove());
     shot.setAttribute('aria-label', `Open the camera: ${cams[0].title}`);
     shot.addEventListener('click', () => openCam(cams[0].id, shot));
     parts.push(shot);
@@ -324,6 +326,7 @@ function applyFilter() {
   $('#more').hidden = !cut;
   $('#empty').hidden = filter !== 'saved' || shown.length > 0;
   document.querySelectorAll('#chips button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.filter === filter)));
+  wallPictures();
 }
 [['all', `All ${CAMS.length}`], ['saved', 'Saved'], ...VALLEYS.map((v) => [v, v])].forEach(([k, t]) => {
   if (k !== 'all' && k !== 'saved' && !tiles.some((x) => x.p.valley === k)) return;
@@ -335,15 +338,21 @@ function applyFilter() {
 $('#more').textContent = `Show all ${CAMS.length} cameras`;
 $('#more').addEventListener('click', () => { whole = true; applyFilter(); $('#wall').children[FIRST].querySelector('button').focus({ preventScroll: true }); });
 function wallPictures() {
-  tiles.forEach((t) => { const u = latest(t.c, 'small'); if (t.img.src !== u) t.img.src = u; });
-  $('#cams-time').textContent = `Pictures checked at ${clockOf(Date.now())}`;
-}
-function wallFacts() {
-  tiles.forEach(({ c, p, info }) => {
-    const w = wx?.places[p.id];
-    info.textContent = `${c.kind === 'round' ? '360°, ' : ''}${metres(p.elev)}${w ? `, ${w.snowing ? 'snowing' : deg(w.temp)}` : ''}`;
+  tiles.filter((t) => t.li.isConnected).forEach(async (t) => {
+    try {
+      const n = await newest(t.c);
+      if (t.img.src !== n.src) t.img.src = n.src;
+      t.time = n.time;
+      tileFact(t);
+    } catch { t.li.classList.add('gone'); }
   });
+  $('#cams-time').textContent = `Newest pictures as of ${clockOf(Date.now())}`;
 }
+function tileFact({ c, p, info, time }) {
+  const w = wx?.places[p.id];
+  info.textContent = [c.kind === 'round' ? `360°${time ? ` at ${time}` : ''}` : '', metres(p.elev), w ? (w.snowing ? 'snowing' : deg(w.temp)) : ''].filter(Boolean).join(', ');
+}
+const wallFacts = () => tiles.forEach(tileFact);
 ELSEWHERE.forEach(([n, u], i) => { if (i) $('#elsewhere').append(', '); $('#elsewhere').append(make('a', { href: u, target: '_blank', rel: 'noopener', textContent: n })); });
 
 // ---------- Light, data and time ----------
@@ -378,7 +387,7 @@ addEventListener('hashchange', () => { const id = fromLink(); if (id) pick(id, t
 const link = fromLink();
 if (link) chosen = link;
 showCam((link && camOf(link)?.id) || saved[0] || 'rodella');
-applyFilter(); markSaved(); wallPictures(); wallFacts(); drawPlace(); light();
+applyFilter(); markSaved(); wallFacts(); drawPlace(); light();
 weather().then(() => { if (link) $('#relief').scrollIntoView({ behavior: 'instant', block: 'start' }); });
 
 // Pictures every 10 minutes and the snow report every 30, only while the page is in view.
