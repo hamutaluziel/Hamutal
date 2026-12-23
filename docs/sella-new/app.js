@@ -1,7 +1,7 @@
-import { PLACES, placeById, VALLEYS, TOUR, CAMS, camById, ELSEWHERE } from './places.js?v=6';
-import { loadWeather, SKY } from './weather.js?v=6';
-import { createViewer, newest, hourly, romeToday } from './viewer.js?v=6';
-import { createTerrain } from './terrain.js?v=6';
+import { PLACES, placeById, VALLEYS, TOUR, CAMS, camById, ELSEWHERE } from './places.js?v=7';
+import { loadWeather, SKY } from './weather.js?v=7';
+import { createViewer, newest, hourly, romeToday } from './viewer.js?v=7';
+import { createTerrain } from './terrain.js?v=7';
 
 const $ = (s) => document.querySelector(s);
 const make = (tag, props = {}, ...kids) => { const el = Object.assign(document.createElement(tag), props); el.append(...kids); return el; };
@@ -183,7 +183,7 @@ function drawTemps() {
     const g = svg('g', { class: i === day ? 'sel' : '' }, svg('rect', { class: 'hit', x, y: 0, width: step, height: H }));
     if (a < zero) g.append(svg('rect', { x: x + 1, y: a, width: step - 2, height: Math.min(b, zero) - a, fill: '#fff', stroke: '#000', 'stroke-width': 3 }));
     if (b > zero) { const t0 = Math.max(a, zero); g.append(svg('rect', { x: x + 1, y: t0, width: step - 2, height: Math.max(4, b - t0), fill: '#000' })); }
-    [[d.max, a - 8], [d.min, b + fs]].forEach(([t, ty]) => { const n = svg('text', { x: x + step / 2, y: ty, 'text-anchor': 'middle', class: 'n', 'font-size': fs }); n.textContent = deg(t); g.append(n); });
+    [[d.max, a > zero && a - zero < fs + 12 ? zero - 7 : a - 8], [d.min, b < zero + 2 && zero - b < fs + 8 ? zero + fs + 3 : b + fs]].forEach(([t, ty]) => { const n = svg('text', { x: x + step / 2, y: ty, 'text-anchor': 'middle', class: 'n', 'font-size': fs }); n.textContent = deg(t); g.append(n); });
     const w = svg('text', { x: x + step / 2, y: H - 6, 'text-anchor': 'middle', 'font-size': phone ? 15 : 20 }); w.textContent = say(d.date, { weekday: 'short' }); g.append(w);
     s.append(pickable(g, `${say(d.date, { weekday: 'long' })}: ${deg(d.min)} to ${deg(d.max)}`, () => choose({ at: i })));
   });

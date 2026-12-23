@@ -48,7 +48,10 @@ const loadImg = (src) => new Promise((ok, no) => {
 // One frame an hour over the last day, newest first.
 export async function hourly(cam) {
   const seen = new Set();
-  return (await frames(cam)).filter((f) => { const k = f.date + f.time.slice(0, 2); if (seen.has(k)) return false; seen.add(k); return true; })
+  const all = await frames(cam);
+  const now = all.at(-1);
+  const same = (f) => f.date === now.date && f.time.slice(0, 2) === now.time.slice(0, 2);
+  return all.filter((f) => f === now || !same(f)).filter((f) => { const k = f.date + f.time.slice(0, 2); if (seen.has(k)) return false; seen.add(k); return true; })
     .reverse().slice(0, 24).map((f) => ({ ms: f.ms, hour: f.time.slice(0, 2), label: labelOf(f), src: frameUrl(cam, f, 'optimized') }));
 }
 
