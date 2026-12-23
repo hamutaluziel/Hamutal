@@ -92,7 +92,7 @@ input[type="range"]::-moz-range-thumb { width: 14px; height: 32px; background: #
 .full .shade { background: linear-gradient(to top, rgb(14 21 40 / .88), rgb(14 21 40 / .5) 150px, transparent 270px); }
 
 /* Sections */
-section:not(.hero), footer { padding: clamp(56px, 9vw, 120px) var(--gap) 0; max-width: 1560px; margin-inline: auto; scroll-margin-top: 0; }
+section:not(.hero), footer { padding: clamp(56px, 9vw, 120px) var(--gap) 0; max-width: 1560px; margin-inline: auto; scroll-margin-top: -40px; }
 .head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 16px 32px; margin-bottom: clamp(24px, 3vw, 40px); }
 
 /* Now */

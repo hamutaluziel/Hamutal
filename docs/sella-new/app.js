@@ -1,7 +1,7 @@
-import { PLACES, placeById, VALLEYS, TOUR, CAMS, camById, ELSEWHERE } from './places.js?v=4';
-import { loadWeather, SKY } from './weather.js?v=4';
-import { createViewer, newest, romeToday } from './viewer.js?v=4';
-import { createTerrain } from './terrain.js?v=4';
+import { PLACES, placeById, VALLEYS, TOUR, CAMS, camById, ELSEWHERE } from './places.js?v=5';
+import { loadWeather, SKY } from './weather.js?v=5';
+import { createViewer, newest, romeToday } from './viewer.js?v=5';
+import { createTerrain } from './terrain.js?v=5';
 
 const $ = (s) => document.querySelector(s);
 const make = (tag, props = {}, ...kids) => { const el = Object.assign(document.createElement(tag), props); el.append(...kids); return el; };
@@ -244,7 +244,7 @@ function pick(id, go) {
   relief?.select(id);
   drawPlace();
   try { history.replaceState(history.state, '', `#${id}`); } catch { /* sandboxed */ }
-  if (go) $('#relief').scrollIntoView({ block: 'start' });
+  if (go) $('#map').scrollIntoView({ block: 'start' });
 }
 
 new IntersectionObserver(async ([e], io) => {
@@ -388,7 +388,7 @@ const link = fromLink();
 if (link) chosen = link;
 showCam((link && camOf(link)?.id) || saved[0] || 'rodella');
 applyFilter(); markSaved(); wallFacts(); drawPlace(); light();
-weather().then(() => { if (link) $('#relief').scrollIntoView({ behavior: 'instant', block: 'start' }); });
+weather().then(() => { if (link) $('#map').scrollIntoView({ behavior: 'instant', block: 'start' }); });
 
 // Pictures every 10 minutes and the snow report every 30, only while the page is in view.
 let last = Date.now();

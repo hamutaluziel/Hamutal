@@ -57,7 +57,6 @@ export const CAMS = [
   round('ciampinoi360', 'saslong', 'Ciampinoi', 1219, VG + 'ciampinoi-panocam/'),
   wide('selva360', 'selva', 'Selva, Tubla', 'https://wolkenstein.it-wms.com/panorama1.jpg', VG + 'selva-tubla-panocam/'),
   round('danter360', 'dantercepies', 'Dantercepies', 1186, VG + 'dantercepies-panocam/'),
-  flat('gardena', 'colfosco', 'Colfosco, towards the Gardena Pass', fer('35/6322'), AB),
   flat('janin', 'colfosco', 'Colfosco, Janin', fer('35/6329'), AB),
   flat('arlara', 'corvara', 'Corvara, Piz Arlara', fer('37/6320'), AB),
   flat('boe', 'boe', 'Boè, top station', fer('35/6321'), AB),
@@ -85,6 +84,7 @@ export const CAMS = [
   wide('siusi', 'alpedisiusi', 'Alpe di Siusi, wide', 'https://stulrich-seiseralm.it-wms.com/panorama1.jpg', VG + 'seiser-alm-panocam/'),
   flat('laila', 'lavilla', 'La Villa, Piz La Ila', fer('35/6323'), AB),
   flat('sorega', 'sancassiano', 'San Cassiano, Piz Sorega', fer('35/6324'), AB),
+  flat('gardena', 'colfosco', 'Colfosco, towards the Gardena Pass', fer('35/6322'), AB),
   flat('lacrusc', 'badia', 'Badia, La Crusc', fer('35/6326'), AB),
 ];
 export const camById = Object.fromEntries(CAMS.map((c) => [c.id, c]));
