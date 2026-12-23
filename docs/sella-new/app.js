@@ -1,6 +1,6 @@
-import { PLACES, placeById, VALLEYS, TOUR, CAMS, camById, ELSEWHERE } from './places.js?v=12';
-import { loadWeather, SKY } from './weather.js?v=12';
-import { createViewer, newest, hourly, romeToday } from './viewer.js?v=12';
+import { PLACES, placeById, VALLEYS, TOUR, CAMS, camById, ELSEWHERE } from './places.js?v=13';
+import { loadWeather, SKY } from './weather.js?v=13';
+import { createViewer, newest, hourly, romeToday } from './viewer.js?v=13';
 
 const $ = (s) => document.querySelector(s);
 const make = (tag, props = {}, ...kids) => { const el = Object.assign(document.createElement(tag), props); el.append(...kids); return el; };
@@ -326,10 +326,12 @@ async function weather(force) {
     wx = await loadWeather({ force });
     $('#notice').hidden = !wx.stale;
     if (wx.stale) $('#notice span').textContent = `New data did not arrive. This is from ${clockOf(wx.at)}.`;
+    document.body.classList.remove('dry-data');
     $('#table').hidden = false;
     choose({}); drawTable(); tiles.forEach(facts); camFacts();
   } catch {
     if (wx) return;
+    document.body.classList.add('dry-data');
     $('#say').textContent = 'The snow data is not in yet';
     $('#huge').textContent = '?';
     $('#now-title').textContent = 'No answer from the weather service';
@@ -353,7 +355,7 @@ setInterval(tick, 60e3);
 document.addEventListener('visibilitychange', tick);
 
 // Safari can hold on to an old page. When a newer one is out, load it.
-const VERSION = 12;
+const VERSION = 13;
 async function newer() {
   try {
     const v = +(await (await fetch(`version.txt?${Date.now()}`, { cache: 'no-store' })).text());

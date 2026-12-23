@@ -165,3 +165,5 @@ footer { background: var(--k); color: var(--w); padding: 32px var(--pad) calc(en
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
 @media (prefers-reduced-motion: no-preference) { .bars i, .bars b { transition: height .35s cubic-bezier(.2, .8, .2, 1), bottom .35s cubic-bezier(.2, .8, .2, 1); } }
+
+.dry-data :is(#when, #tour, #cold, #hours-strip, #bars) { display: none; } .dry-data .hero { min-height: 0; padding-bottom: 32px; }
