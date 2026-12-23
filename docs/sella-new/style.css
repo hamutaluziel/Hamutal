@@ -120,7 +120,7 @@ thead button { min-height: 48px; font-weight: 600; } [aria-sort="descending"] bu
 .chart .hit { fill: transparent; cursor: pointer; } .chart g:hover .hit, .chart .sel .hit { fill: #0000000d; }
 .chart .rock { fill: #000; } .chart .snow { fill: var(--c); } .chart text.white { fill: #fff; } .chart text.on { fill: var(--on); }
 .bands { margin-top: 26px; display: grid; }
-.band { display: grid; grid-template-columns: 1fr auto 6.2rem; align-items: center; text-align: left; min-height: 60px; padding: 0 var(--pad); font-weight: 600; font-size: 1.1875rem; }
+.band { display: grid; grid-template-columns: 1fr auto 7.4rem; align-items: center; text-align: left; min-height: 60px; padding: 0 var(--pad); font-weight: 600; font-size: 1.1875rem; }
 .band i { font-style: normal; font-size: 1.375rem; } .band b { font-size: 3rem; font-weight: 800; letter-spacing: -.055em; line-height: 1; text-align: right; font-variant-numeric: proportional-nums; }
 .band[aria-pressed="true"] { box-shadow: inset 12px 0 0 #fff; } .band:hover { filter: brightness(1.12); }
 
