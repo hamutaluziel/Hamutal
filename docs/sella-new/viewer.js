@@ -31,10 +31,10 @@ const labelOf = (f) => {
   return `${day}${f.time.slice(0, 5)}`;
 };
 // The newest picture of a camera in a small size, with its time where the camera tells it.
-export async function newest(cam) {
+export async function newest(cam, size = 'small') {
   if (cam.kind !== 'round') return { src: `${cam.src}?t=${bucket()}`, time: '' };
   const f = (await frames(cam)).at(-1);
-  return { src: frameUrl(cam, f, 'optimized'), time: labelOf(f) };
+  return { src: frameUrl(cam, f, size === 'tile' ? 'reduced' : 'optimized'), time: labelOf(f) };
 }
 
 const loadImg = (src) => new Promise((ok, no) => {
@@ -44,6 +44,13 @@ const loadImg = (src) => new Promise((ok, no) => {
   img.onerror = () => no(new Error('picture'));
   img.src = src;
 });
+
+// One frame an hour over the last day, newest first.
+export async function hourly(cam) {
+  const seen = new Set();
+  return (await frames(cam)).filter((f) => { const k = f.date + f.time.slice(0, 2); if (seen.has(k)) return false; seen.add(k); return true; })
+    .reverse().slice(0, 24).map((f) => ({ ms: f.ms, hour: f.time.slice(0, 2), label: labelOf(f), src: frameUrl(cam, f, 'optimized') }));
+}
 
 export function createViewer(root, { onFull }) {
   const $ = (s) => root.querySelector(s);
@@ -164,7 +171,7 @@ export function createViewer(root, { onFull }) {
     if (cam === who && playing) { stop(); showFrame(+range.value); }
   }
 
-  async function setCam(next) {
+  async function setCam(next, ms) {
     stop();
     cam = next;
     list = [];
@@ -172,7 +179,7 @@ export function createViewer(root, { onFull }) {
     clearTimeout(settle);
     z = 1; zoomBtn.setAttribute('aria-pressed', 'false');
     root.dataset.history = 'no';
-    timeOut.textContent = 'Latest picture';
+    timeOut.textContent = 'Newest picture';
     live.hidden = true;
     status.textContent = '';
     stage.classList.add('waiting');
@@ -183,7 +190,9 @@ export function createViewer(root, { onFull }) {
         const l = await frames(cam);
         if (mine !== turn) return;
         adopt(l);
-        const f = l.at(-1);
+        const want = ms ? l.findIndex((q) => q.ms === ms) : -1;
+        if (want >= 0) { range.value = want; tellTime(); }
+        const f = l[+range.value];
         const quick = await loadImg(frameUrl(cam, f, 'optimized'));
         if (mine !== turn) return;
         put(quick, true);

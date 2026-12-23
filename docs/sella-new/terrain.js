@@ -58,12 +58,12 @@ function paint(e) {
       const k = 1 / Math.hypot(gx * 1.3, gy * 1.3, 1);
       const light = clamp((-gx * 1.3 * L[0] + L[1] - gy * 1.3 * L[2]) * k, 0, 1);
       const t = smooth(0.12, 0.82, light);
-      let r = 118 + t * 137; let g = 142 + t * 113; let b = 190 + t * 65;
-      const trees = (1 - smooth(1880, 2120, e[i])) * smooth(0.12, 0.3, slope) * smooth(0.32, 0.55, noise(x / 9, y / 9) * 0.6 + noise(x / 3, y / 3) * 0.4) * 0.82;
-      r += (62 + t * 62 - r) * trees; g += (86 + t * 62 - g) * trees; b += (112 + t * 48 - b) * trees;
-      const rock = smooth(0.95, 1.6, slope) * smooth(1700, 2000, e[i]) * 0.92;
-      r += (104 + t * 126 - r) * rock; g += (92 + t * 104 - g) * rock; b += (108 + t * 78 - b) * rock;
-      px[i * 4] = r; px[i * 4 + 1] = g; px[i * 4 + 2] = b; px[i * 4 + 3] = 255;
+      // Three inks: white for lit snow, blue for shade, black for bare rock and deep forest.
+      let r = 26 + t * 229; let g = 43 + t * 212; const b = 255;
+      const trees = (1 - smooth(1880, 2120, e[i])) * smooth(0.12, 0.3, slope) * smooth(0.36, 0.52, noise(x / 9, y / 9) * 0.6 + noise(x / 3, y / 3) * 0.4);
+      const dark = Math.max(trees * 0.8, smooth(0.95, 1.5, slope) * smooth(1700, 2000, e[i])) * (1 - t * 0.45);
+      r *= 1 - dark; g *= 1 - dark; const bb = b * (1 - dark);
+      px[i * 4] = r; px[i * 4 + 1] = g; px[i * 4 + 2] = bb; px[i * 4 + 3] = 255;
     }
   }
   return new ImageData(px, PW, PH);
@@ -76,7 +76,7 @@ const FS = `#version 300 es
 precision highp float; in vec2 v; in float s; uniform sampler2D t; uniform vec3 tint; uniform vec4 flat_; uniform vec3 wall; out vec4 o;
 void main(){
   if (flat_.a > 0.) { vec2 q = gl_PointCoord - .5; if (dot(q,q) > .25) discard; o = vec4(flat_.rgb,1.); return; }
-  vec3 c = texture(t, v).rgb; o = vec4(mix(c * tint, wall, step(.001, s) * (.55 + .45 * s)), 1.);
+  vec3 c = texture(t, v).rgb; o = vec4(mix(c * tint, wall, step(.001, s) * 1.), 1.);
 }`;
 
 const mul = (a, b) => { const o = new Float32Array(16); for (let c = 0; c < 4; c += 1) for (let r = 0; r < 4; r += 1) for (let k = 0; k < 4; k += 1) o[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k]; return o; };
@@ -107,7 +107,7 @@ function createFlat({ canvas, pins, places, tour, onPick }, e) {
     if (night) { g.globalCompositeOperation = 'multiply'; g.fillStyle = '#8096d6'; g.fillRect(ox, oy, PW * k, PH * k); g.globalCompositeOperation = 'source-over'; }
     g.beginPath();
     tour.forEach((p, i) => { const q = to([mx(p.lon) - X0, my(p.lat) - Y0]); if (i) g.lineTo(...q); else g.moveTo(...q); });
-    g.closePath(); g.lineWidth = 3; g.lineJoin = 'round'; g.strokeStyle = night ? '#ffb27d' : '#db5c1f'; g.stroke();
+    g.closePath(); g.lineWidth = 5; g.lineJoin = 'round'; g.strokeStyle = '#000'; g.stroke();
     layPins(spots, (s) => to(s.pos), W, H, selected);
   }
   const ask = () => { if (!queued) { queued = true; requestAnimationFrame(draw); } };
@@ -259,11 +259,11 @@ export async function createTerrain({ canvas, pins, places, tour, onPick }) {
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.uniformMatrix4fv(U.m, false, M);
     gl.uniform3fv(U.tint, night ? [0.5, 0.59, 0.84] : [1, 1, 1]);
-    gl.uniform3fv(U.wall, night ? [0.17, 0.23, 0.38] : [0.66, 0.74, 0.86]);
+    gl.uniform3fv(U.wall, [0, 0, 0]);
     gl.uniform4f(U.flat_, 0, 0, 0, 0);
     gl.bindVertexArray(land); gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_INT, 0);
-    gl.uniform4f(U.flat_, ...(night ? [1, 0.7, 0.49] : [0.86, 0.36, 0.12]), 1);
-    gl.uniform1f(U.dot_, 3.2 * dpr * Math.min(1.6, cam.zoom));
+    gl.uniform4f(U.flat_, 0, 0, 0, 1);
+    gl.uniform1f(U.dot_, 5 * dpr * Math.min(1.6, cam.zoom));
     gl.bindVertexArray(path); gl.drawArrays(gl.POINTS, 0, line.length / 6);
 
     layPins(spots, ({ pos: [a, b, c] }) => {
