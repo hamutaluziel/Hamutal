@@ -224,7 +224,7 @@ function drawPlace() {
     shot.addEventListener('click', () => openCam(cams[0].id, shot));
     parts.push(shot);
   }
-  const body = make('div', { className: 'in' }, make('h3', { textContent: p.name }), make('p', { textContent: `${metres(p.elev)}, ${KIND[p.kind]}, ${p.valley}` }));
+  const body = make('div', { className: 'in' }, make('h3', { textContent: p.name }), make('p', { textContent: `${metres(p.elev)}, ${KIND[p.kind]}${p.kind === 'pass' ? '' : `, ${p.valley}`}` }));
   if (w) {
     const best = w.days.reduce((a, d) => (d.snow > a.snow ? d : a));
     const rows = [['Now', `${deg(w.temp)}, ${SKY(w.code)}`], ['On the ground', cm(w.depth)], ['Last 3 days', cm(w.last72)], ['Next 10 days', cm(w.sum)]];
@@ -251,6 +251,7 @@ new IntersectionObserver(async ([e], io) => {
   try {
     relief = await createTerrain({ canvas: $('#terrain'), pins: $('#pins'), places: PLACES, tour: TOUR.map((id) => placeById[id]), onPick: (id) => pick(id, false) });
     $('#relief-note').hidden = true;
+    if (relief.flat) document.querySelectorAll('[data-map="left"], [data-map="right"]').forEach((b) => { b.hidden = true; });
     relief.night(document.documentElement.dataset.light === 'night');
     drawPins();
     relief.select(chosen);

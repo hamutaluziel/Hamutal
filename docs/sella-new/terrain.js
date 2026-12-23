@@ -81,10 +81,102 @@ void main(){
 
 const mul = (a, b) => { const o = new Float32Array(16); for (let c = 0; c < 4; c += 1) for (let r = 0; r < 4; r += 1) for (let k = 0; k < 4; k += 1) o[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k]; return o; };
 
+// Without WebGL the same ground is shown from straight above.
+function createFlat({ canvas, pins, places, tour, onPick }, e) {
+  const g = canvas.getContext('2d');
+  const art = document.createElement('canvas');
+  art.width = PW; art.height = PH;
+  art.getContext('2d').putImageData(paint(e), 0, 0);
+  const spots = makePins(pins, places, onPick, (p) => [mx(p.lon) - X0, my(p.lat) - Y0]);
+  const mid = { x: PW / 2, y: PH / 2 };
+  let at = { ...mid }; let zoom = 1; let night = false; let selected = null; let queued = false;
+  function draw() {
+    queued = false;
+    const W = canvas.clientWidth; const H = canvas.clientHeight;
+    if (!W || !H) return;
+    const dpr = Math.min(2, devicePixelRatio || 1);
+    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+    const k = Math.min(W / PW, H / PH) * zoom;
+    const hx = Math.min(PW / 2, W / 2 / k); const hy = Math.min(PH / 2, H / 2 / k);
+    at = { x: clamp(at.x, hx, PW - hx), y: clamp(at.y, hy, PH - hy) };
+    const to = ([x, y]) => [(x - at.x) * k + W / 2, (y - at.y) * k + H / 2];
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.imageSmoothingQuality = 'high';
+    const [ox, oy] = to([0, 0]);
+    g.drawImage(art, ox, oy, PW * k, PH * k);
+    if (night) { g.globalCompositeOperation = 'multiply'; g.fillStyle = '#8096d6'; g.fillRect(ox, oy, PW * k, PH * k); g.globalCompositeOperation = 'source-over'; }
+    g.beginPath();
+    tour.forEach((p, i) => { const q = to([mx(p.lon) - X0, my(p.lat) - Y0]); if (i) g.lineTo(...q); else g.moveTo(...q); });
+    g.closePath(); g.lineWidth = 3; g.lineJoin = 'round'; g.strokeStyle = night ? '#ffb27d' : '#db5c1f'; g.stroke();
+    layPins(spots, (s) => to(s.pos), W, H, selected);
+  }
+  const ask = () => { if (!queued) { queued = true; requestAnimationFrame(draw); } };
+  let held = null;
+  canvas.addEventListener('pointerdown', (ev) => { held = [ev.clientX, ev.clientY]; canvas.setPointerCapture(ev.pointerId); });
+  canvas.addEventListener('pointermove', (ev) => {
+    if (!held) return;
+    const k = Math.min(canvas.clientWidth / PW, canvas.clientHeight / PH) * zoom;
+    at.x -= (ev.clientX - held[0]) / k; at.y -= (ev.clientY - held[1]) / k;
+    held = [ev.clientX, ev.clientY]; ask();
+  });
+  ['pointerup', 'pointercancel'].forEach((n) => canvas.addEventListener(n, () => { held = null; }));
+  new ResizeObserver(ask).observe(canvas);
+  document.fonts?.ready.then(ask);
+  const go = () => { const s = spots.find((q) => q.p.id === selected); if (s && zoom > 1) at = { x: s.pos[0], y: s.pos[1] }; ask(); };
+  return {
+    flat: true,
+    set(v) { fillPins(spots, v, selected); ask(); },
+    select(id) { selected = id; pressPins(spots, id); go(); },
+    turn() {}, reset() { zoom = 1; at = { ...mid }; ask(); },
+    zoom(k) { zoom = clamp(zoom * k, 1, 3.4); go(); },
+    night(on) { night = on; ask(); },
+    arrive() {},
+  };
+}
+
+// Pins are ordinary buttons laid over the model.
+function makePins(pins, places, onPick, pos) {
+  return places.map((p) => {
+    const el = document.createElement('button');
+    el.type = 'button'; el.className = 'pin';
+    el.innerHTML = '<b></b><span></span>';
+    el.addEventListener('click', () => onPick(p.id));
+    pins.append(el);
+    return { p, el, pos: pos(p), rank: 0 };
+  });
+}
+function fillPins(spots, { values, tones, ranks }, selected) {
+  spots.forEach((s) => {
+    s.el.querySelector('b').textContent = values[s.p.id];
+    s.el.querySelector('span').textContent = s.p.name;
+    s.el.dataset.tone = tones[s.p.id];
+    s.rank = ranks[s.p.id] + (s.p.id === selected ? 1000 : 0);
+  });
+}
+function pressPins(spots, id) {
+  spots.forEach((s) => { const on = s.p.id === id; s.el.setAttribute('aria-pressed', String(on)); s.rank = (s.rank % 1000) + (on ? 1000 : 0); });
+}
+// The most telling pins first. One that would cover another waits for a closer look.
+function layPins(spots, to, W, H, selected) {
+  const taken = [];
+  [...spots].sort((a, b) => b.rank - a.rank).forEach((s) => {
+    const [x, y] = to(s);
+    const wide = s.el.offsetWidth || 60; const high = 44;
+    const r = [x - wide / 2 - 2, y - high - 14, x + wide / 2 + 2, y - 10];
+    const out = r[0] < 0 || r[2] > W || r[1] < 0 || r[3] > H;
+    const hit = taken.some((t) => r[0] < t[2] && r[2] > t[0] && r[1] < t[3] && r[3] > t[1]);
+    const show = !out && (!hit || s.p.id === selected);
+    s.el.classList.toggle('off', !show);
+    s.el.tabIndex = show ? 0 : -1;
+    s.el.style.transform = `translate(${x}px,${y}px) translate(-50%,-100%)`;
+    if (show) taken.push(r);
+  });
+}
+
 export async function createTerrain({ canvas, pins, places, tour, onPick }) {
   const gl = canvas.getContext('webgl2', { antialias: true, alpha: true, premultipliedAlpha: true });
-  if (!gl) throw new Error('webgl');
   const e = await heights();
+  if (!gl) return createFlat({ canvas, pins, places, tour, onPick }, e);
   const base = 0.9 * RISE;
   const cx = PW / 2; const cy = PH / 2;
   const hAt = (x, y) => e[clamp(Math.round(y), 0, PH - 1) * PW + clamp(Math.round(x), 0, PW - 1)] / 1000;
@@ -146,15 +238,7 @@ export async function createTerrain({ canvas, pins, places, tour, onPick }) {
   const cam = { ...home };
   let night = false; let queued = false; let selected = null;
 
-  // Pins are ordinary buttons laid over the model.
-  const spots = places.map((p) => {
-    const el = document.createElement('button');
-    el.type = 'button'; el.className = 'pin';
-    el.innerHTML = '<b></b><span></span>';
-    el.addEventListener('click', () => onPick(p.id));
-    pins.append(el);
-    return { p, el, pos: at(p.lat, p.lon, 0.12), rank: 0 };
-  });
+  const spots = makePins(pins, places, onPick, (p) => at(p.lat, p.lon, 0.12));
 
   function draw() {
     queued = false;
@@ -182,22 +266,10 @@ export async function createTerrain({ canvas, pins, places, tour, onPick }) {
     gl.uniform1f(U.dot_, 3.2 * dpr * Math.min(1.6, cam.zoom));
     gl.bindVertexArray(path); gl.drawArrays(gl.POINTS, 0, line.length / 6);
 
-    // Pins: the most telling first, and one that would cover another waits for a closer look.
-    const taken = [];
-    [...spots].sort((a, b) => b.rank - a.rank).forEach((s) => {
-      const [a, b, c] = s.pos;
-      const q = [0, 1, 3].map((r) => M[r] * a + M[4 + r] * b + M[8 + r] * c + M[12 + r]);
-      const x = (q[0] / q[2] * 0.5 + 0.5) * W; const y = (0.5 - q[1] / q[2] * 0.5) * H;
-      const wide = s.el.offsetWidth || 60; const high = 44;
-      const r = [x - wide / 2 - 2, y - high - 14, x + wide / 2 + 2, y - 10];
-      const out = r[0] < 0 || r[2] > W || r[1] < 0 || r[3] > H;
-      const hit = taken.some((t) => r[0] < t[2] && r[2] > t[0] && r[1] < t[3] && r[3] > t[1]);
-      const show = !out && (!hit || s.p.id === selected);
-      s.el.classList.toggle('off', !show);
-      s.el.tabIndex = show ? 0 : -1;
-      s.el.style.transform = `translate(${x}px,${y}px) translate(-50%,-100%)`;
-      if (show) taken.push(r);
-    });
+    layPins(spots, ({ pos: [a, b, c] }) => {
+      const q = [0, 1, 3].map((n) => M[n] * a + M[4 + n] * b + M[8 + n] * c + M[12 + n]);
+      return [(q[0] / q[2] * 0.5 + 0.5) * W, (0.5 - q[1] / q[2] * 0.5) * H];
+    }, W, H, selected);
   }
   const ask = () => { if (!queued) { queued = true; requestAnimationFrame(draw); } };
 
@@ -229,18 +301,10 @@ export async function createTerrain({ canvas, pins, places, tour, onPick }) {
   ask();
 
   return {
-    set({ values, tones, ranks }) {
-      spots.forEach((s) => {
-        s.el.querySelector('b').textContent = values[s.p.id];
-        s.el.querySelector('span').textContent = s.p.name;
-        s.el.dataset.tone = tones[s.p.id];
-        s.rank = ranks[s.p.id] + (s.p.id === selected ? 1000 : 0);
-      });
-      ask();
-    },
+    set(v) { fillPins(spots, v, selected); ask(); },
     select(id) {
       selected = id;
-      spots.forEach((s) => { const on = s.p.id === id; s.el.setAttribute('aria-pressed', String(on)); s.rank = (s.rank % 1000) + (on ? 1000 : 0); });
+      pressPins(spots, id);
       const s = spots.find((q) => q.p.id === id);
       if (s && cam.zoom > 1.05) ease({ tx: s.pos[0], tz: s.pos[2] }); else ask();
     },
