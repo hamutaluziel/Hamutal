@@ -13,8 +13,8 @@ try { const c = new URLSearchParams(location.search).get('ink') || localStorage.
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;800&display=swap">
-<link rel="stylesheet" href="style.css?v=10">
-<script type="module" src="app.js?v=9"></script>
+<link rel="stylesheet" href="style.css?v=12">
+<script type="module" src="app.js?v=12"></script>
 </head>
 <body>
 <a class="skip" href="#when" data-behind>Skip to the forecast</a>
@@ -36,7 +36,9 @@ try { const c = new URLSearchParams(location.search).get('ink') || localStorage.
 
 <section class="now" id="now" data-behind>
   <h2 id="now-title"></h2>
+  <p class="lede" id="now-lead"></p>
   <ul id="falls"></ul>
+  <div class="hours" id="hours-strip" role="img"></div>
   <p class="notice" id="notice" hidden><span></span> <button type="button" id="retry">Try again</button></p>
 </section>
 
@@ -89,9 +91,9 @@ try { const c = new URLSearchParams(location.search).get('ink') || localStorage.
 </section>
 
 <section class="tour" id="tour">
-  <h2>The tour, unrolled</h2>
-  <p class="lede">Black is the height of each stop, color is the snow on it</p>
-  <div id="profile"></div>
+  <h2>The ring</h2>
+  <p class="lede">Snow on the ground around the Sella Ronda. Touch a stop.</p>
+  <div id="ring"></div>
 </section>
 
 <section class="cold" id="cold">

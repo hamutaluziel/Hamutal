@@ -1,6 +1,6 @@
-import { PLACES, placeById, VALLEYS, TOUR, CAMS, camById, ELSEWHERE } from './places.js?v=9';
-import { loadWeather, SKY } from './weather.js?v=9';
-import { createViewer, newest, hourly, romeToday } from './viewer.js?v=9';
+import { PLACES, placeById, VALLEYS, TOUR, CAMS, camById, ELSEWHERE } from './places.js?v=12';
+import { loadWeather, SKY } from './weather.js?v=12';
+import { createViewer, newest, hourly, romeToday } from './viewer.js?v=12';
 
 const $ = (s) => document.querySelector(s);
 const make = (tag, props = {}, ...kids) => { const el = Object.assign(document.createElement(tag), props); el.append(...kids); return el; };
@@ -18,8 +18,17 @@ const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
 const HIGH = PLACES.filter((p) => p.high);
 const LOW = PLACES.filter((p) => !p.high);
 
-// The one color of the page. The first is the default.
-const INKS = { orange: ['#ff6a1a', 'Orange'], pink: ['#ff8fc7', 'Pink'], green: ['#00c46a', 'Green'], ice: ['#7cc8ff', 'Ice'], lilac: ['#b39bff', 'Lilac'], blue: ['#1a2bff', 'Blue'] };
+// Page palettes: snow color, dark, paper, and what sits on the snow color. The first is the default.
+const INKS = {
+  sunrise: ['#ff6a1a', '#000000', '#ffffff', 'Orange and black'],
+  forest: ['#ff9ccf', '#0c3b2e', '#fff7fb', 'Pink and forest green'],
+  lime: ['#c9ff3b', '#16204f', '#ffffff', 'Lime and navy'],
+  plum: ['#bda6ff', '#330f3f', '#fbf8ff', 'Lilac and plum'],
+  wine: ['#63e2b4', '#4d0f2b', '#fffaf7', 'Mint and wine'],
+  sun: ['#ffe100', '#000000', '#ffffff', 'Yellow and black'],
+  cocoa: ['#8fd4ff', '#3b1a10', '#ffffff', 'Sky and cocoa'],
+  peach: ['#ffae86', '#23247a', '#fffaf5', 'Peach and indigo'],
+};
 const inkNow = () => (INKS[document.documentElement.dataset.ink] ? document.documentElement.dataset.ink : Object.keys(INKS)[0]);
 
 // One place and one day are chosen for the whole page. Every chart shows them, and every chart can change them.
@@ -39,7 +48,7 @@ function choose({ place, at }) {
   if (day == null && wx) day = biggest(daysOf(who));
   if (placeById[who] && place) { try { history.replaceState(history.state, '', `#${who}`); } catch { /* sandboxed */ } }
   $('#source').value = who;
-  if (wx) { drawHero(); drawPiles(); drawProfile(); drawTemps(); }
+  if (wx) { drawHero(); drawNow(); drawPiles(); drawRing(); drawTemps(); }
   const c = place && camOf(place);
   if (c && viewer.cam?.place !== place) showCam(c.id);
 }
@@ -75,27 +84,42 @@ function drawHero() {
   });
 }
 
-// ---------- 2. Falling now ----------
+// ---------- 2. The next 48 hours, hour by hour ----------
 function drawNow() {
-  const all = PLACES.map((p) => ({ p, w: wx.places[p.id] }));
-  const falling = all.filter((o) => o.w.snowing).sort((a, b) => b.w.days[0].snow - a.w.days[0].snow);
-  const due = all.filter((o) => o.w.next).sort((a, b) => a.w.next.localeCompare(b.w.next) || b.w.sum - a.w.sum);
-  let list;
+  const falling = PLACES.filter((p) => wx.places[p.id].snowing).sort((a, b) => wx.places[b.id].days[0].snow - wx.places[a.id].days[0].snow);
+  const count = `Snowing now at ${falling.length} ${falling.length === 1 ? 'place' : 'places'}`;
   $('#flash').hidden = !falling.length;
-  $('#flash').textContent = `Snowing now at ${falling.length} ${falling.length === 1 ? 'place' : 'places'}`;
-  if (falling.length) {
-    $('#now-title').textContent = `Snowing now at ${falling.length} ${falling.length === 1 ? 'place' : 'places'}`;
-    list = falling.slice(0, 9).map(({ p, w }) => [p, cmNum(w.days[0].snow), w.until ? `to ${w.until.slice(11, 16)}` : 'on and on', 'today']);
-  } else if (due.length) {
-    const h = Math.max(1, Math.round((Date.parse(`${due[0].w.next}Z`) - Date.parse(`${new Date().toLocaleString('sv-SE', { timeZone: 'Europe/Rome' }).replace(' ', 'T')}Z`)) / 3600e3));
-    $('#now-title').textContent = h < 48 ? `Snow in ${h} ${h === 1 ? 'hour' : 'hours'}` : `Snow in ${Math.round(h / 24)} days`;
-    list = due.slice(0, 6).map(({ p, w }) => [p, cmNum(w.days.find((d) => d.date === w.next.slice(0, 10))?.snow ?? 0), `${say(w.next, { weekday: 'short' })} ${w.next.slice(11, 16)}`, 'that day']);
-  } else { $('#now-title').textContent = 'No snow for ten days'; list = []; }
-  $('#falls').replaceChildren(...list.map(([p, n, t, tail]) => {
-    const b = make('button', { type: 'button' }, make('b', { textContent: `${n} cm` }), make('span', { textContent: p.name }), make('span', { textContent: t }));
-    b.setAttribute('aria-label', `${p.name}: ${n} cm ${tail}, ${t}`);
+  $('#flash').textContent = count;
+  const ps = groupOf(who).map((p) => wx.places[p.id]);
+  // The report may be a little old: start the strip at the present hour.
+  const start = Date.parse(`${ps[0].from}Z`);
+  const now = Date.parse(`${new Date().toLocaleString('sv-SE', { timeZone: 'Europe/Rome' }).slice(0, 13).replace(' ', 'T')}:00Z`);
+  const skip = Math.max(0, Math.min(24, Math.round((now - start) / 3600e3)));
+  const hours = ps[0].hours.map((_, i) => ({ v: mean(ps.map((w) => w.hours[i])), t: new Date(start + i * 3600e3) })).slice(skip);
+  const first = hours.findIndex((x) => x.v >= 0.1);
+  const peak = hours.reduce((b, x, i) => (x.v > hours[b].v ? i : b), 0);
+  const total = hours.reduce((n, x) => n + x.v, 0);
+  const hh = (x) => x.t.toISOString().slice(11, 16);
+  const iso = (x) => x.t.toISOString();
+  const later = ps.map((w) => w.next).filter(Boolean).sort()[0];
+  $('#now-title').textContent = falling.length ? count : first === 0 ? 'Snow this hour' : first > 0 ? `Snow in ${first} ${first === 1 ? 'hour' : 'hours'}` : later ? `Snow comes ${dayName(later)}` : 'No snow for ten days';
+  $('#now-lead').textContent = first >= 0 ? `${cm(total)} in two days ${whoText()}. Heaviest ${dayName(iso(hours[peak]))} at ${hh(hours[peak])}.` : `Two dry days ${whoText()}.`;
+  $('#falls').replaceChildren(...falling.map((p) => {
+    const b = make('button', { type: 'button', textContent: p.name });
     b.addEventListener('click', () => { choose({ place: p.id }); $('#snow').scrollIntoView(); });
     return make('li', {}, b);
+  }));
+  const box = $('#hours-strip');
+  box.hidden = first < 0;
+  const top = Math.max(0.8, ...hours.map((x) => x.v));
+  box.setAttribute('aria-label', $('#now-lead').textContent);
+  box.replaceChildren(...hours.map((x, i) => {
+    const h = x.t.getUTCHours();
+    const c = make('span', { className: `${i === peak ? 'peak ' : ''}${h < 7 || h > 17 ? 'dark' : ''}` });
+    c.style.setProperty('--h', `${(x.v / top) * 100}%`);
+    if (i === peak) { const b = make('b', { textContent: hh(x) }); if (i < 5) b.style.cssText = 'left:0;translate:0'; if (i > hours.length - 6) b.style.cssText = 'left:auto;right:0;translate:0'; c.append(b); }
+    if (h % 12 === 0 && i < hours.length - 2) c.append(make('small', { textContent: h ? 'noon' : say(iso(x), { weekday: 'long' }) }));
+    return c;
   }));
 }
 
@@ -145,42 +169,39 @@ function pickable(g, label, fn) {
   g.addEventListener('click', fn); g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn(); } });
   return g;
 }
-function drawProfile() {
-  const box = $('#profile');
-  const W = box.clientWidth; if (!W) return;
-  const phone = W < 700;
-  const H = phone ? 470 : 600; const base = H - (phone ? 0 : 0);
-  const step = W / TOUR.length; const fs = phone ? 15 : 20;
-  const y = (m) => base - 150 - ((m - 1350) / 1150) * (phone ? 170 : 270);
-  const k = phone ? 0.75 : 0.95; // px of snow per cm
-  const pts = TOUR.map((id, i) => { const p = placeById[id]; return { p, x: step * (i + 0.5), y: y(p.elev), d: wx.places[id].depth ?? 0 }; });
-  const s = svg('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart', role: 'group', 'aria-label': 'Height and lying snow at each stop of the tour' });
-  pts.forEach((q) => {
-    const n = svg('text', { x: q.x, y: q.y - q.d * k - 9, 'text-anchor': 'middle', class: 'n', 'font-size': phone ? 16 : 30 }); n.textContent = cmNum(q.d);
-    const t = svg('text', { transform: `translate(${q.x + fs * 0.34} ${H - 14}) rotate(-90)`, 'font-size': fs, class: q.p.id === who ? 'on' : 'white' }); t.textContent = q.p.name.replace('Passo ', phone ? 'P. ' : 'Passo ');
-    const g = svg('g', { class: q.p.id === who ? 'sel' : '' }, svg('rect', { class: 'hit', x: q.x - step / 2, y: 0, width: step, height: H }),
-      svg('rect', { x: q.x - step / 2, y: q.y, width: step + 0.5, height: H, class: q.p.id === who ? 'snow' : 'rock' }),
-      svg('rect', { x: q.x - step / 2, y: q.y - q.d * k, width: step + 0.5, height: q.d * k - 3, class: 'snow' }), n, t);
-    s.append(pickable(g, `${q.p.name}, ${metres(q.p.elev)}, ${Math.round(q.d)} cm of snow`, () => choose({ place: q.p.id, at: day })));
+// Every stop is a wedge, in its true order around the mountain. Its length is the snow lying there.
+function drawRing() {
+  const S = 400; const mid = S / 2; const inner = 78; const outer = 194;
+  const depth = (id) => wx.places[id].depth ?? 0;
+  const top = Math.max(60, ...TOUR.map(depth));
+  const shown = TOUR.includes(who) ? who : [...TOUR].sort((p, q) => depth(q) - depth(p))[0];
+  const n = TOUR.length; const wide = (Math.PI * 2) / n; const gap = 0.016;
+  const at = (r, t) => [mid + r * Math.sin(t), mid - r * Math.cos(t)].map((v) => v.toFixed(2)).join(' ');
+  const s = svg('svg', { viewBox: `0 0 ${S} ${S}`, class: 'chart', role: 'group', 'aria-label': 'Snow on the ground at each stop of the ring' });
+  TOUR.forEach((id, i) => {
+    const t = -0.87 + i * wide; const r = inner + (depth(id) / top) * (outer - inner);
+    const a = t - wide / 2 + gap; const b = t + wide / 2 - gap;
+    const shape = (r0, r1) => `M${at(r0, a)}L${at(r1, a)}A${r1} ${r1} 0 0 1 ${at(r1, b)}L${at(r0, b)}A${r0} ${r0} 0 0 0 ${at(r0, a)}Z`;
+    const label = svg('text', { x: mid + (r - 17) * Math.sin(t), y: mid - (r - 17) * Math.cos(t) + 6, 'text-anchor': 'middle', class: 'n', 'font-size': 17 });
+    label.textContent = cmNum(depth(id));
+    const g = svg('g', { class: id === shown ? 'stop sel' : 'stop' }, svg('path', { d: shape(inner, outer), class: 'track' }), svg('path', { d: shape(inner, r), class: 'wedge' }), label);
+    s.append(pickable(g, `${placeById[id].name}, ${cm(depth(id))} on the ground`, () => choose({ place: id, at: day })));
   });
-  const u = svg('text', { x: 16, y: 20, 'font-size': 16 }); u.textContent = 'cm'; s.append(u);
-  box.replaceChildren(s);
+  const big = svg('text', { x: mid, y: mid + 25, 'text-anchor': 'middle', class: 'n mid', 'font-size': 76 }); big.textContent = cmNum(depth(shown));
+  s.append(big);
+  const p = placeById[shown];
+  $('#ring').replaceChildren(make('p', { className: 'ring-name' }, make('b', { textContent: p.name }), make('span', { textContent: `${cm(depth(shown))}, ${metres(p.elev)}` })), s);
 }
 
-// ---------- 7. Temperature: ten bands, from black for the coldest day to full color for the warmest ----------
-const rgb = (c) => c.match(/[0-9a-f]{2}/gi).map((x) => parseInt(x, 16));
-const lum = (c) => { const [r, g, b] = c.map((v) => { const s = v / 255; return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+// ---------- 7. Temperature: the longer the block, the warmer the day ----------
 function drawTemps() {
   const days = daysOf(who);
-  const ink = rgb(INKS[inkNow()][0]);
   const tops = days.map((d) => d.max); const lo = Math.min(...tops); const hi = Math.max(...tops);
-  $('#cold-who').textContent = `Lowest and highest each day, ${whoText()}`;
+  $('#cold-who').textContent = `The warmer the day, the longer the block, ${whoText()}`;
   $('#temps').replaceChildren(...days.map((d, i) => {
     const t = hi - lo < 1 ? 1 : (d.max - lo) / (hi - lo);
-    const c = ink.map((v) => Math.round(v * t ** 0.8));
-    const b = make('button', { type: 'button', className: 'band' }, make('span', { textContent: say(d.date, { weekday: 'short' }) }), make('i', { textContent: deg(d.min) }), make('b', { textContent: deg(d.max) }));
-    b.style.background = `rgb(${c})`;
-    b.style.color = lum(c) > 0.179 ? '#000' : '#fff';
+    const b = make('button', { type: 'button', className: 'band' }, make('span', { className: 'fill' }, make('span', { textContent: say(d.date, { weekday: 'short' }) }), make('i', { textContent: deg(d.min) }), make('b', { textContent: deg(d.max) })));
+    b.style.setProperty('--t', t.toFixed(3));
     b.setAttribute('aria-pressed', String(i === day));
     b.setAttribute('aria-label', `${say(d.date, { weekday: 'long' })}: lowest ${deg(d.min)}, highest ${deg(d.max)}`);
     b.addEventListener('click', () => choose({ at: i }));
@@ -190,22 +211,22 @@ function drawTemps() {
 
 // ---------- Color ----------
 function drawInks() {
-  $('#inks').replaceChildren(...Object.entries(INKS).map(([k, [c, name]]) => {
+  $('#inks').replaceChildren(...Object.entries(INKS).map(([k, [c, d, , name]]) => {
     const b = make('button', { type: 'button' });
-    b.style.background = c;
+    b.style.background = `linear-gradient(to bottom right, ${c} 50%, ${d} 50%)`;
     b.setAttribute('aria-label', name);
     b.setAttribute('aria-pressed', String(k === inkNow()));
     b.addEventListener('click', () => {
       document.documentElement.dataset.ink = k;
       try { localStorage.setItem('sella.ink', k); } catch { /* private mode */ }
-      drawInks(); if (wx) drawTemps();
+      drawInks();
     });
     return b;
   }));
   document.querySelector('meta[name="theme-color"]').content = INKS[inkNow()][0];
 }
 let wide = innerWidth;
-addEventListener('resize', () => { if (innerWidth !== wide) { wide = innerWidth; if (wx) { drawProfile(); drawPiles(); } } });
+addEventListener('resize', () => { if (innerWidth !== wide) { wide = innerWidth; if (wx) { drawPiles(); } } });
 
 // ---------- 3. Viewer ----------
 let saved = read('sella.saved', []).filter((id) => camById[id]);
@@ -306,7 +327,7 @@ async function weather(force) {
     $('#notice').hidden = !wx.stale;
     if (wx.stale) $('#notice span').textContent = `New data did not arrive. This is from ${clockOf(wx.at)}.`;
     $('#table').hidden = false;
-    choose({}); drawNow(); drawTable(); tiles.forEach(facts); camFacts();
+    choose({}); drawTable(); tiles.forEach(facts); camFacts();
   } catch {
     if (wx) return;
     $('#say').textContent = 'The snow data is not in yet';
@@ -330,3 +351,14 @@ let last = Date.now();
 function tick() { if (document.hidden || Date.now() - last < 600e3) return; last = Date.now(); pictures(); viewer.refresh(); drawSheet(); weather(); }
 setInterval(tick, 60e3);
 document.addEventListener('visibilitychange', tick);
+
+// Safari can hold on to an old page. When a newer one is out, load it.
+const VERSION = 12;
+async function newer() {
+  try {
+    const v = +(await (await fetch(`version.txt?${Date.now()}`, { cache: 'no-store' })).text());
+    if (v > VERSION && new URLSearchParams(location.search).get('v') !== String(v)) location.replace(`?v=${v}${location.hash}`);
+  } catch { /* offline */ }
+}
+newer();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) newer(); });

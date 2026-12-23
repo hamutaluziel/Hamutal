@@ -1,8 +1,8 @@
 // Snow and weather from Open-Meteo, for all places in one request.
 // The last good answer is kept on the device, so a failed request never empties the page.
-import { PLACES } from './places.js?v=9';
+import { PLACES } from './places.js?v=12';
 
-const KEY = 'sella.weather.v1';
+const KEY = 'sella.weather.v2';
 const FRESH = 25 * 60e3;
 const URL_ = 'https://api.open-meteo.com/v1/forecast'
   + `?latitude=${PLACES.map((p) => p.lat)}&longitude=${PLACES.map((p) => p.lon)}&elevation=${PLACES.map((p) => p.elev)}`
@@ -45,6 +45,8 @@ function shape(raw) {
       snowing, until, next,
       depth: typeof loc.current.snow_depth === 'number' ? loc.current.snow_depth * 100 : null,
       days,
+      from: h[at],
+      hours: fall.slice(at + 1, at + 49).map((v) => v || 0),
       sum: sum(days.map((d) => d.snow)),
       last24: sum(fall.slice(Math.max(0, at - 23), at + 1)),
       last72: sum(fall.slice(Math.max(0, at - 71), at + 1)),
