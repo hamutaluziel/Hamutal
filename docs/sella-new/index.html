@@ -3,116 +3,71 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Sella Ronda snow</title>
-<meta name="description" content="Snow, forecast and live cameras around the Sella Ronda in the Dolomites.">
-<meta name="theme-color" content="#1a2bff">
+<title>Sella Ronda</title>
+<meta name="description" content="Choose a place around the Sella Ronda and see its live camera, weather and snow.">
+<meta name="theme-color" content="#ffffff">
 <meta name="apple-mobile-web-app-title" content="Sella Ronda">
 <script>
-try { const c = new URLSearchParams(location.search).get('ink') || localStorage.getItem('sella.ink'); if (c) document.documentElement.dataset.ink = c; } catch (e) { /* private mode */ }
+try { const c = localStorage.getItem('sella.ink'); if (c) document.documentElement.dataset.ink = c; } catch (e) { /* private mode */ }
 </script>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;800&display=swap">
-<link rel="stylesheet" href="style.css?v=13">
-<script type="module" src="app.js?v=13"></script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;700&display=swap">
+<link rel="stylesheet" href="style.css?v=14">
+<script type="module" src="app.js?v=14"></script>
 </head>
 <body>
-<a class="skip" href="#when" data-behind>Skip to the forecast</a>
 
-<section class="hero" id="snow" data-behind>
-  <header>
-    <h1>Sella Ronda</h1>
-    <nav aria-label="Page"><a href="#live-cam">Live</a><a href="#hours-sheet">24 h</a><a href="#cameras">Cameras</a></nav>
-  </header>
-  <div class="inks" id="inks" role="group" aria-label="Page color"></div>
-  <div class="say">
-    <a class="flash" id="flash" href="#now" hidden></a>
-    <p id="say" aria-live="polite">Reading the snow</p>
-    <label class="where"><span class="sr">Place</span><select id="source"></select></label>
-  </div>
-  <div class="huge" id="huge" aria-hidden="true"></div>
-  <div class="bars" id="bars" role="group" aria-label="New snow per day in cm"></div>
-</section>
-
-<section class="now" id="now" data-behind>
-  <h2 id="now-title"></h2>
-  <p class="lede" id="now-lead"></p>
-  <ul id="falls"></ul>
-  <div class="hours" id="hours-strip" role="img"></div>
+<main id="home">
+  <h1>Sella Ronda</h1>
+  <p class="sum" id="sum" aria-live="polite">Reading the weather</p>
   <p class="notice" id="notice" hidden><span></span> <button type="button" id="retry">Try again</button></p>
-</section>
+  <h2>Choose a place</h2>
+  <ul class="grid" id="grid"></ul>
+  <h2>More places</h2>
+  <ul class="list" id="list"></ul>
+</main>
 
-<section class="live" id="live-cam" aria-label="Live camera">
-  <div class="viewer" id="viewer" data-history="no">
-    <div class="stage waiting" tabindex="0" role="application"></div>
-    <p class="cam-status" id="cam-status" role="status"></p>
-    <div class="board">
-      <div class="who"><h2 id="cam-title"></h2><p id="cam-facts"></p></div>
+<main id="place" hidden>
+  <nav data-behind><a href="#" id="back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 5-7 7 7 7"/></svg>All places</a></nav>
+  <header data-behind>
+    <h1 id="name" tabindex="-1"></h1>
+    <p id="where"></p>
+  </header>
+
+  <section class="cam" id="cam" aria-label="Live camera">
+    <div class="viewer" id="viewer" data-history="no">
+      <div class="stage waiting" tabindex="0" role="application"></div>
+      <p class="cam-status" id="cam-status" role="status"></p>
+      <div class="over">
+        <button type="button" id="zoom" aria-pressed="false" aria-label="Zoom in"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+        <button type="button" id="full" aria-label="Full screen"><svg viewBox="0 0 24 24"><path class="out" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><path class="in" d="m5 5 14 14M19 5 5 19"/></svg></button>
+      </div>
       <div class="time">
-        <button type="button" id="play" aria-label="Play the last 24 hours"><svg viewBox="0 0 24 24"><path class="go" d="M6 3v18l15-9z"/><path class="no" d="M5 4h5v16H5zM14 4h5v16h-5z"/></svg></button>
+        <button type="button" id="play" aria-label="Play the last 24 hours"><svg viewBox="0 0 24 24"><path class="go" d="M8 5v14l11-7z"/><path class="no" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button>
         <output id="frame-time" for="hours"></output>
-        <button type="button" id="live" hidden>Live</button>
         <div class="rail"><label class="sr" for="hours">Time of the picture, last 24 hours</label><input type="range" id="hours" min="0" max="0" step="1" value="0"><div class="ticks" aria-hidden="true"></div></div>
+        <button type="button" id="live" hidden>Now</button>
       </div>
-      <div class="tools">
-        <button type="button" id="prev" aria-label="Previous camera"><svg viewBox="0 0 24 24"><path d="M21 12H4M11 4l-8 8 8 8"/></svg></button>
-        <button type="button" id="next" aria-label="Next camera"><svg viewBox="0 0 24 24"><path d="M3 12h17M13 4l8 8-8 8"/></svg></button>
-        <button type="button" id="star" aria-pressed="false" aria-label="Save this camera"><svg viewBox="0 0 24 24"><path d="M5 3h14v18l-7-6-7 6z"/></svg></button>
-        <button type="button" id="zoom" aria-pressed="false" aria-label="Zoom in"><svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18"/></svg></button>
-        <button type="button" id="full" aria-label="Full screen"><svg viewBox="0 0 24 24"><path class="out" d="M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6"/><path class="in" d="m4 4 16 16M20 4 4 20"/></svg></button>
-      </div>
-      <a id="cam-page" target="_blank" rel="noopener">Camera site</a>
     </div>
+    <div class="tabs" id="tabs" role="group" aria-label="Cameras here" data-behind></div>
+  </section>
+
+  <div class="facts" data-behind>
+    <section aria-label="Weather now">
+      <dl class="now" id="now"></dl>
+      <p class="next" id="next"></p>
+    </section>
+    <section>
+      <h2>Next ten days</h2>
+      <table class="days"><thead><tr><th scope="col"><span class="sr">Day</span></th><th scope="col">New snow</th><th scope="col">Low</th><th scope="col">High</th></tr></thead><tbody id="days"></tbody></table>
+    </section>
   </div>
-</section>
+</main>
 
-<div data-behind>
-<section class="when" id="when">
-  <h2>It piles up</h2>
-  <p class="lede">New snow over ten days, one block a day</p>
-  <div class="piles" id="piles"></div>
-  <h3 class="most">Most of all</h3>
-  <ul class="top" id="top"></ul>
-  <details class="table" id="table" hidden>
-    <summary>All 28 places</summary>
-    <table><thead><tr>
-      <th scope="col" aria-sort="none"><button type="button" data-sort="name">Place</button></th>
-      <th scope="col" aria-sort="none"><button type="button" data-sort="depth">Ground</button></th>
-      <th scope="col" aria-sort="descending"><button type="button" data-sort="sum">10 days</button></th>
-      <th scope="col" aria-sort="none"><button type="button" data-sort="temp">Now</button></th>
-    </tr></thead><tbody id="rows"></tbody></table>
-  </details>
-</section>
-
-<section class="sheet" id="hours-sheet">
-  <h2>Last 24 hours</h2>
-  <label class="where"><span class="sr">Camera</span><select id="sheet-cam"></select></label>
-  <ul class="tiles" id="tiles"></ul>
-</section>
-
-<section class="tour" id="tour">
-  <h2>The ring</h2>
-  <p class="lede">Snow on the ground around the Sella Ronda. Touch a stop.</p>
-  <div id="ring"></div>
-</section>
-
-<section class="cold" id="cold">
-  <h2>How cold</h2>
-  <p class="lede" id="cold-who"></p>
-  <div class="bands" id="temps" role="group" aria-label="Lowest and highest temperature per day"></div>
-</section>
-
-<section class="cams" id="cameras">
-  <h2>Cameras</h2>
-  <ul class="wall" id="wall"></ul>
-  <button type="button" id="more" aria-expanded="false"></button>
-  <p class="else">On their own sites: <span id="elsewhere"></span></p>
-</section>
-
-<footer>
-  <p>Snow and weather: <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a>. Snow on the ground is a model estimate, not a resort measurement. Mountain means 2,000 m and above. Times are local to the Dolomites.</p>
-  <p>Pictures: Panomax, Feratel, foto-webcam.eu, it-wms, Scenari Digitali and the tourism boards of Val Gardena, Alta Badia, Val di Fassa and Arabba.</p>
+<footer data-behind>
+  <p>Weather from <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a>. Snow on the ground is an estimate. Times are local to the Dolomites.</p>
+  <p id="credit">Pictures from Panomax, Feratel, foto-webcam.eu, it-wms, Scenari Digitali and the local tourism boards.</p>
 </footer>
-</div>
 </body>
 </html>
