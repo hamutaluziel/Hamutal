@@ -1,13 +1,13 @@
 // Snow and weather from Open-Meteo, for all places in one request.
 // The last good answer is kept on the device, so a failed request never empties the page.
-import { PLACES } from './places.js?v=15';
+import { PLACES } from './places.js?v=16';
 
-const KEY = 'sella.weather.v2';
+const KEY = 'sella.weather.v4';
 const FRESH = 25 * 60e3;
 const URL_ = 'https://api.open-meteo.com/v1/forecast'
   + `?latitude=${PLACES.map((p) => p.lat)}&longitude=${PLACES.map((p) => p.lon)}&elevation=${PLACES.map((p) => p.elev)}`
   + '&current=temperature_2m,weather_code,snowfall,snow_depth,is_day&hourly=snowfall'
-  + '&daily=snowfall_sum,temperature_2m_max,temperature_2m_min&past_days=3&forecast_days=10&timezone=Europe%2FRome';
+  + '&daily=rain_sum,snowfall_sum,temperature_2m_max,temperature_2m_min&past_days=3&forecast_days=10&timezone=Europe%2FRome';
 
 const read = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } };
 const write = (v) => { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch { /* private mode */ } };
@@ -28,6 +28,7 @@ function shape(raw) {
     const days = loc.daily.time.slice(d0, d0 + 10).map((date, k) => ({
       date,
       snow: loc.daily.snowfall_sum[d0 + k] || 0,
+      rain: loc.daily.rain_sum[d0 + k] || 0,
       max: loc.daily.temperature_2m_max[d0 + k],
       min: loc.daily.temperature_2m_min[d0 + k],
     }));

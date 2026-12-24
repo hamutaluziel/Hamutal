@@ -1,7 +1,7 @@
 // Two screens. The first is a choice of places. The second is one place, and nothing on it is about any other.
-import { PLACES, placeById, CAMS } from './places.js?v=15';
-import { loadWeather, SKY } from './weather.js?v=15';
-import { createViewer, newest, romeToday } from './viewer.js?v=15';
+import { PLACES, placeById, CAMS } from './places.js?v=16';
+import { loadWeather, SKY } from './weather.js?v=16';
+import { createViewer, newest, romeToday } from './viewer.js?v=16';
 
 const $ = (s) => document.querySelector(s);
 const make = (tag, props = {}, ...kids) => { const el = Object.assign(document.createElement(tag), props); el.append(...kids); return el; };
@@ -25,9 +25,10 @@ const PICTURED = ['cristina', 'montepana', 'saslong', 'dantercepies', 'plandegra
 const REST = PLACES.filter((p) => !PICTURED.includes(p.id));
 
 // ---------- First screen ----------
+const wet = (d) => d.snow < 0.5 && d.rain >= 1; // rain and no snow to speak of
 const fresh = (id) => {
   const [a, b] = daysOf(id);
-  return a.snow >= 0.5 ? `${cm(a.snow)} today` : b?.snow >= 0.5 ? `${cm(b.snow)} tomorrow` : 'No new snow';
+  return a.snow >= 0.5 ? `${cm(a.snow)} today` : wet(a) ? 'Rain today' : b?.snow >= 0.5 ? `${cm(b.snow)} tomorrow` : b && wet(b) ? 'Rain tomorrow' : 'No new snow';
 };
 const cards = [
   ...PICTURED.map((id) => {
@@ -54,12 +55,13 @@ function drawHome() {
   const best = high[0].map((d, i) => ({ date: d.date, snow: mean(i) }));
   const next = best.find((d) => d.snow >= 1);
   const ahead = next ? `About ${Math.round(next.snow)} cm of new snow on the mountains ${dayName(next.date)}.` : 'No new snow on the mountains for ten days.';
-  $('#sum').textContent = `${falling ? `Snowing now at ${falling} of ${PLACES.length} places. ` : ''}${ahead}`;
+  const rainy = PLACES.filter((p) => !p.high && wet(daysOf(p.id)[0])).length;
+  $('#sum').textContent = `${falling ? `Snowing now at ${falling} of ${PLACES.length} places. ` : ''}${ahead}${rainy > 2 ? ` Rain today in ${rainy} places lower down.` : ''}`;
   cards.forEach((c) => {
     const w = wx.places[c.id];
     c.now.textContent = `${deg(w.temp)}, ${sky(w)}`;
     c.snow.textContent = fresh(c.id);
-    c.snow.className = fresh(c.id) === 'No new snow' ? 'none' : 'some';
+    c.snow.className = / cm /.test(fresh(c.id)) ? 'some' : 'none';
   });
 }
 function pictures() {
@@ -90,7 +92,7 @@ function drawPlace() {
     const bar = make('i'); bar.style.width = d.snow < 0.5 ? '0' : `${(d.snow / top) * 100}%`;
     return make('tr', { className: d.snow < 0.5 ? 'dry' : '' },
       make('th', { scope: 'row', textContent: d.date === romeToday() ? 'Today' : say(d.date, { weekday: 'short', day: 'numeric' }) }),
-      make('td', {}, make('span', { className: 'snow' }, make('span', { className: 'track' }, bar), make('span', { textContent: d.snow < 0.1 ? '–' : d.snow < 1 ? '<1 cm' : `${Math.round(d.snow)} cm` }))),
+      make('td', {}, make('span', { className: 'snow' }, make('span', { className: 'track' }, bar), make('span', { textContent: wet(d) ? 'Rain' : d.snow < 0.1 ? '–' : d.snow < 1 ? '<1 cm' : `${Math.round(d.snow)} cm` }))),
       make('td', { textContent: deg(d.min) }), make('td', { textContent: deg(d.max) }));
   }));
 }
@@ -151,7 +153,7 @@ setInterval(tick, 60e3);
 document.addEventListener('visibilitychange', tick);
 
 // Safari can hold on to an old page. When a newer one is out, load it.
-const VERSION = 15;
+const VERSION = 16;
 async function newer() {
   try {
     const v = +(await (await fetch(`version.txt?${Date.now()}`, { cache: 'no-store' })).text());
