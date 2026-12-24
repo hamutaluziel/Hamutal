@@ -55,7 +55,7 @@ export const CAMS = [
   round('pizsella360', 'pizsella', 'Piz Sella', 12030, VG + 'piz-sella-panocam/'),
   round('gralba360', 'plandegralba', 'Plan de Gralba', 12122, VG + 'plan-de-gralba-panocam/'),
   round('ciampinoi360', 'saslong', 'Ciampinoi', 1219, VG + 'ciampinoi-panocam/'),
-  wide('selva360', 'selva', 'Selva, Tubla', 'https://wolkenstein.it-wms.com/panorama1.jpg', VG + 'selva-tubla-panocam/'),
+  // Selva, Tubla (wolkenstein.it-wms.com) is left out: its picture stopped updating in December 2026.
   round('danter360', 'dantercepies', 'Dantercepies', 1186, VG + 'dantercepies-panocam/'),
   flat('janin', 'colfosco', 'Colfosco, Janin', fer('35/6329'), AB),
   flat('arlara', 'corvara', 'Corvara, Piz Arlara', fer('37/6320'), AB),

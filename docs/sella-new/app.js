@@ -1,7 +1,7 @@
 // Two screens. The first is a choice of places. The second is one place, and nothing on it is about any other.
-import { PLACES, placeById, CAMS } from './places.js?v=14';
-import { loadWeather, SKY } from './weather.js?v=14';
-import { createViewer, newest, romeToday } from './viewer.js?v=14';
+import { PLACES, placeById, CAMS } from './places.js?v=15';
+import { loadWeather, SKY } from './weather.js?v=15';
+import { createViewer, newest, romeToday } from './viewer.js?v=15';
 
 const $ = (s) => document.querySelector(s);
 const make = (tag, props = {}, ...kids) => { const el = Object.assign(document.createElement(tag), props); el.append(...kids); return el; };
@@ -21,7 +21,7 @@ const sky = (w) => (w.snowing ? 'snowing' : SKY(w.code));
 
 // Sharp cameras lead. These places open with a picture.
 const camsOf = (id) => CAMS.filter((c) => c.place === id).sort((a, b) => (b.kind === 'round') - (a.kind === 'round'));
-const PICTURED = ['selva', 'cristina', 'saslong', 'dantercepies', 'plandegralba', 'pizsella', 'passosella', 'colrodella', 'seceda', 'colraiser', 'alpedisiusi', 'portavescovo'];
+const PICTURED = ['cristina', 'montepana', 'saslong', 'dantercepies', 'plandegralba', 'pizsella', 'passosella', 'colrodella', 'seceda', 'colraiser', 'alpedisiusi', 'portavescovo'];
 const REST = PLACES.filter((p) => !PICTURED.includes(p.id));
 
 // ---------- First screen ----------
@@ -151,7 +151,7 @@ setInterval(tick, 60e3);
 document.addEventListener('visibilitychange', tick);
 
 // Safari can hold on to an old page. When a newer one is out, load it.
-const VERSION = 14;
+const VERSION = 15;
 async function newer() {
   try {
     const v = +(await (await fetch(`version.txt?${Date.now()}`, { cache: 'no-store' })).text());
