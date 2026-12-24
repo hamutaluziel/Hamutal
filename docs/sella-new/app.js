@@ -1,8 +1,8 @@
 // Two screens. The first is a choice of places. The second is one place, and nothing on it is about any other.
-import { PLACES, placeById, CAMS } from './places.js?v=24';
-import { loadWeather, SKY, tempNow } from './weather.js?v=24';
-import { createMap } from './map.js?v=24';
-import { createViewer, newest, romeToday } from './viewer.js?v=24';
+import { PLACES, placeById, CAMS } from './places.js?v=25';
+import { loadWeather, SKY, tempNow } from './weather.js?v=25';
+import { createMap } from './map.js?v=25';
+import { createViewer, newest, romeToday } from './viewer.js?v=25';
 
 const $ = (s) => document.querySelector(s);
 const make = (tag, props = {}, ...kids) => { const el = Object.assign(document.createElement(tag), props); el.append(...kids); return el; };
@@ -165,7 +165,7 @@ setInterval(tick, 60e3);
 document.addEventListener('visibilitychange', tick);
 
 // Safari can hold on to an old page. When a newer one is out, load it.
-const VERSION = 24;
+const VERSION = 25;
 async function newer() {
   try {
     const v = +(await (await fetch(`version.txt?${Date.now()}`, { cache: 'no-store' })).text());

@@ -5,29 +5,37 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Sella Ronda</title>
 <meta name="description" content="Choose a place around the Sella Ronda and see its live camera, weather and snow.">
-<meta name="theme-color" content="#eff1f0">
+<meta name="theme-color" content="#0b4f94">
 <meta name="apple-mobile-web-app-title" content="Sella Ronda">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;700&display=swap">
-<link rel="stylesheet" href="style.css?v=24">
-<script type="module" src="app.js?v=24"></script>
+<link rel="stylesheet" href="style.css?v=25">
+<script type="module" src="app.js?v=25"></script>
 </head>
 <body>
 
 <main id="home">
-  <h1>Sella Ronda</h1>
-  <p class="sum" id="sum" aria-live="polite">Reading the weather</p>
-  <p class="notice" id="notice" hidden><span></span> <button type="button" id="retry">Try again</button></p>
-  <section class="area" aria-label="Map with the temperature now">
+  <div class="hero">
+    <div class="head">
+      <h1>Sella Ronda</h1>
+      <p class="sum" id="sum" aria-live="polite">Reading the weather</p>
+      <p class="notice" id="notice" hidden><span></span> <button type="button" id="retry">Try again</button></p>
+    </div>
+    <section class="area" aria-label="Ski map with the temperature now">
     <div class="map" id="map"><div class="over"><button type="button" class="in" aria-label="Zoom in"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button><button type="button" class="out" aria-label="Zoom out" disabled><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button><button type="button" class="wide" aria-label="Full screen"><svg viewBox="0 0 24 24"><path class="open" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><path class="shut" d="m5 5 14 14M19 5 5 19"/></svg></button></div></div>
+    </section>
+    <div class="keys">
     <p class="key"><b id="map-time"></b><span><i></i>Below zero</span><span><i class="thaw"></i>Zero and above</span></p>
     <p class="key runs"><span><i class="easy"></i>Easy</span><span><i class="medium"></i>Medium</span><span><i class="hard"></i>Hard</span><span><i class="lift"></i>Lift</span><span id="map-more" hidden>Zoom in for more places</span></p>
-  </section>
+    </div>
+  </div>
+  <div class="wrap">
   <h2>Choose a place</h2>
   <ul class="grid" id="grid"></ul>
   <h2>More places</h2>
   <ul class="list" id="list"></ul>
+  </div>
 </main>
 
 <main id="place" hidden>
