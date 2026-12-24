@@ -41,6 +41,8 @@ main { max-width: 1320px; margin-inline: auto; padding: calc(env(safe-area-inset
 .map .shut, .map.full .open { display: none; } .map.full .shut { display: inline; } .map.full { position: fixed; inset: 0; z-index: 20; aspect-ratio: auto !important; touch-action: none; } .map.full .over { top: calc(env(safe-area-inset-top) + 10px); }
 .key.runs { padding-top: 2px; } .key .easy, .key .medium, .key .hard { height: 4px; width: 18px; } .key .easy { background: #0f6fb5; } .key .medium { background: #c4182b; } .key .hard { background: #14181d; } .key .lift { height: 1.5px; width: 18px; }
 
+.official { display: flex; flex-wrap: wrap; gap: 0 22px; padding: 4px var(--pad) 0; } .official a { line-height: 44px; font-weight: 700; }
+
 /* One place */
 #place nav { margin: -14px 0 14px -6px; } #back { display: inline-flex; align-items: center; gap: 4px; min-height: 48px; padding-right: 12px; text-decoration: none; } #back:hover { text-decoration: underline; }
 #where { margin-top: 8px; color: var(--soft); font-size: 1.125rem; }
@@ -73,7 +75,7 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 10p
 footer { max-width: 1320px; margin: 64px auto 0; padding: 20px var(--pad) calc(env(safe-area-inset-bottom) + 40px); color: var(--soft); font-size: .9375rem; display: grid; gap: 8px; }
 
 @media (min-width: 900px) {
-  .area { margin-inline: 0; max-width: calc(82svh * 1.27); } .key { padding-inline: 0; } .key b { flex-basis: auto; } .spot { font-size: .875rem; }
+  .area { margin-inline: 0; max-width: calc(82svh * 1.27); } .key, .official { padding-inline: 0; } .key b { flex-basis: auto; } .spot { font-size: .875rem; }
   .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 40px 24px; } .list { columns: 2; column-gap: 56px; } .list li { break-inside: avoid; } .list li:last-child { border-bottom: 0; }
   #place:not([hidden]) { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 0 56px; } #place nav, #place header { grid-column: 1 / -1; }
   .cam { margin-inline: 0; } .stage { height: min(66svh, 640px); } .time, .tabs { padding-inline: 0; } .facts { margin-top: 22px; align-content: start; } .viewer.full .time { padding-inline: var(--pad); }
