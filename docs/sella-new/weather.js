@@ -1,8 +1,8 @@
 // Snow and weather from Open-Meteo, for all places in one request.
 // The last good answer is kept on the device, so a failed request never empties the page.
-import { PLACES } from './places.js?v=19';
+import { PLACES } from './places.js?v=20';
 
-const KEY = 'sella.weather.v5';
+const KEY = 'sella.weather.v6';
 const FRESH = 25 * 60e3;
 const URL_ = 'https://api.open-meteo.com/v1/forecast'
   + `?latitude=${PLACES.map((p) => p.lat)}&longitude=${PLACES.map((p) => p.lon)}&elevation=${PLACES.map((p) => p.elev)}`

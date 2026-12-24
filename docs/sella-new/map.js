@@ -1,6 +1,6 @@
 // The ski map: the painted land, the runs and lifts on it, and the temperature of every place where it stands.
-import { PLACES } from './places.js?v=19';
-import { RUNS, LIFTS } from './runs.js?v=19';
+import { PLACES } from './places.js?v=20';
+import { RUNS, LIFTS } from './runs.js?v=20';
 
 const BOX = { w: 11.604, e: 11.966, n: 46.642, s: 46.428 };
 const RISE = 1.25; // how far the mountains stand up
@@ -47,7 +47,7 @@ export function createMap(root, { onPick, onLeft }) {
     const before = done; done = z;
     const f = frame(z); const all = (l) => l.map((r) => r.map(f.at));
     const groups = Object.values(RUNS).map(all); const { at, ...plain } = f;
-    const job = new Worker(new URL('./paint.js?v=19', import.meta.url));
+    const job = new Worker(new URL('./paint.js?v=20', import.meta.url));
     job.onerror = () => { done = before; };
     job.onmessage = ({ data }) => {
       job.terminate();
@@ -72,8 +72,10 @@ export function createMap(root, { onPick, onLeft }) {
   function arrange() {
     const w = W * k; const h = H * k; const taken = [];
     const free = (r) => r.x > 4 && r.y > 4 && r.x + r.w < w - 4 && r.y + r.h < h - 4 && !taken.some((t) => hit(r, t));
+    const summits = () => peaks.forEach((q) => { const r = { x: q.u * w - q.w / 2, y: q.v * h - 22, w: q.w, h: 18 }; q.n.hidden = !free(r); q.n.style.transform = `translate(${r.x}px, ${r.y}px)`; if (!q.n.hidden) taken.push(r); });
     let left = 0;
-    order.forEach((m) => {
+    order.forEach((m, n) => {
+      if (n === 8) summits();
       m.x = m.u * w; m.y = m.v * h;
       const chip = { x: m.x - m.w / 2, y: m.y - m.h / 2, w: m.w, h: m.h };
       const name = free(chip) && [[m.x - m.nw / 2, m.y + m.h / 2], [m.x + m.w / 2 + 2, m.y - 8], [m.x - m.w / 2 - m.nw - 2, m.y - 8], [m.x - m.nw / 2, m.y - m.h / 2 - 17]]
@@ -83,7 +85,6 @@ export function createMap(root, { onPick, onLeft }) {
       taken.push(chip, name);
       m.a.style.transform = `translate(${chip.x}px, ${chip.y}px)`; m.name.style.transform = `translate(${name.x}px, ${name.y}px)`;
     });
-    peaks.forEach((q) => { const r = { x: q.u * w - q.w / 2, y: q.v * h - 20, w: q.w, h: 18 }; q.n.hidden = !free(r); q.n.style.transform = `translate(${r.x}px, ${r.y}px)`; if (!q.n.hidden) taken.push(r); });
     onLeft(left);
   }
   function drawNet() {
@@ -92,9 +93,9 @@ export function createMap(root, { onPick, onLeft }) {
     if (net.width !== Math.round(VW * d) || net.height !== Math.round(VH * d)) { net.width = Math.round(VW * d); net.height = Math.round(VH * d); }
     const c = net.getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, net.width, net.height);
     if (!paths) return;
-    const s = W * k; const fine = clamp(0.75 + (s / 1000) * 0.55, 0.9, 2.6);
+    const s = W * k; const fine = clamp(0.85 + (s / 1000) * 0.85, 1.15, 3.6);
     c.setTransform(s * d, 0, 0, s * d, tx * d, ty * d); c.lineCap = 'round'; c.lineJoin = 'round';
-    c.strokeStyle = 'rgba(255,255,255,.85)'; c.lineWidth = (fine * 2.2) / s; paths.runs.forEach(([, p]) => c.stroke(p));
+    c.strokeStyle = 'rgba(255,255,255,.85)'; c.lineWidth = (fine + Math.min(2, fine)) / s; paths.runs.forEach(([, p]) => c.stroke(p));
     c.lineWidth = fine / s; paths.runs.forEach(([ink, p]) => { c.strokeStyle = ink; c.stroke(p); });
     c.strokeStyle = '#2b2f36'; c.lineWidth = Math.max(0.6, fine * 0.5) / s; c.stroke(paths.lifts);
     if (s > 900) { const r = (fine * 1.5) / s; c.lineWidth = (fine * 0.6) / s; c.fillStyle = '#fff'; paths.ends.forEach(([x, y]) => { c.beginPath(); c.rect(x - r, y - r, 2 * r, 2 * r); c.fill(); c.stroke(); }); }
