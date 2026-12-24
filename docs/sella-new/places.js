@@ -7,7 +7,7 @@ export const PLACES = [
   ['montepana', 'Monte Pana', 'Val Gardena', 'village', 1636, 46.5518, 11.7155],
   ['selva', 'Selva', 'Val Gardena', 'village', 1563, 46.5574, 11.7605],
   ['plandegralba', 'Plan de Gralba', 'Val Gardena', 'lift', 1800, 46.5337, 11.7720],
-  ['dantercepies', 'Dantercepies', 'Val Gardena', 'lift', 2298, 46.5522, 11.8139],
+  ['dantercepies', 'Dantercepies', 'Val Gardena', 'lift', 2298, 46.5537, 11.7998],
   ['saslong', 'Ciampinoi', 'Val Gardena', 'lift', 2249, 46.5386, 11.7534],
   ['pizsella', 'Piz Sella', 'Val Gardena', 'lift', 2284, 46.5320, 11.7511],
   ['seceda', 'Seceda', 'Seceda and Alpe di Siusi', 'lift', 2500, 46.5979, 11.7243],
