@@ -5,13 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Sella Ronda</title>
 <meta name="description" content="Choose a place around the Sella Ronda and see its live camera, weather and snow.">
-<meta name="theme-color" content="#eff1f0">
+<meta name="theme-color" content="#ffffff">
 <meta name="apple-mobile-web-app-title" content="Sella Ronda">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;700&display=swap">
-<link rel="stylesheet" href="style.css?v=30">
-<script type="module" src="app.js?v=30"></script>
+<link rel="stylesheet" href="style.css?v=31">
+<script type="module" src="app.js?v=31"></script>
 </head>
 <body>
 
@@ -21,25 +21,15 @@
   <p class="notice" id="notice" hidden><span></span> <button type="button" id="retry">Try again</button></p>
   <section class="area" aria-label="Map with the temperature now">
     <div class="map" id="map"><div class="over"><button type="button" class="in" aria-label="Zoom in"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button><button type="button" class="out" aria-label="Zoom out" disabled><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button><button type="button" class="wide" aria-label="Full screen"><svg viewBox="0 0 24 24"><path class="open" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><path class="shut" d="m5 5 14 14M19 5 5 19"/></svg></button></div></div>
-    <p class="key"><b id="map-time"></b><span><i></i>Below zero</span><span><i class="thaw"></i>Zero and above</span></p>
+    <div class="future" id="future">
+      <button type="button" id="run" aria-label="Play the next ten days"><svg viewBox="0 0 24 24"><path class="go" d="M8 5v14l11-7z"/><path class="no" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button>
+      <div class="rail"><label class="sr" for="ahead">Time on the map, next ten days</label><input type="range" id="ahead" min="0" max="1" step="1" value="0"><div class="ticks" id="ahead-days" aria-hidden="true"></div></div>
+    </div>
+    <p class="moment"><b id="map-time"></b><span id="map-snow"></span></p>
+    <p class="key"><span><i></i>Below zero</span><span><i class="thaw"></i>Zero and above</span></p>
     <p class="key runs"><span><i class="easy"></i>Easy</span><span><i class="medium"></i>Medium</span><span><i class="hard"></i>Hard</span><span><i class="lift"></i>Lift</span><span id="map-more" hidden>Zoom in for more places</span></p>
     <p class="official"><a href="https://www.dolomitisuperski.com/dam/jcr:5ee6268f-a09e-4046-a690-f673c77abda7/DSS_SellaRonda_2026-2027_web.pdf" target="_blank" rel="noopener">Official Sella Ronda ski map</a> <a href="https://www.dolomitisuperski.com/en/live-info/ski-map/dolomiti-superski/map-for-alta-badia" target="_blank" rel="noopener">Open runs and lifts</a></p>
   </section>
-  <div class="charts">
-    <section class="view" aria-labelledby="view-h">
-      <h2 id="view-h">Where is it clear?</h2>
-      <p class="lead" id="view-say"></p>
-      <div class="switch" id="view-day" role="group" aria-label="Day"></div>
-      <table id="view"></table>
-      <p class="key plain"><span><i class="s0"></i>Clear</span><span><i class="s1"></i>Fair</span><span><i class="s2"></i>Poor</span><span><i class="s3"></i>In cloud</span><span><i class="sun"></i>Sun</span></p>
-    </section>
-    <section class="ten" aria-labelledby="ten-h">
-      <h2 id="ten-h">Temperature and sun</h2>
-      <p class="lead" id="ten-say" aria-live="polite"></p>
-      <div class="plot" id="ten"></div>
-      <p class="key plain"><span><i class="hi"></i>Mountains</span><span><i class="lo"></i>Villages</span><span><i class="sun"></i>Hours of sun</span></p>
-    </section>
-  </div>
   <h2>Choose a place</h2>
   <ul class="grid" id="grid"></ul>
   <h2>More places</h2>

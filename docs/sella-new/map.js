@@ -1,6 +1,6 @@
 // The ski map: the painted land, the runs and lifts on it, and the temperature of every place where it stands.
-import { PLACES } from './places.js?v=30';
-import { RUNS, LIFTS } from './runs.js?v=30';
+import { PLACES } from './places.js?v=31';
+import { RUNS, LIFTS } from './runs.js?v=31';
 
 const BOX = { w: 11.604, e: 11.966, n: 46.706, s: 46.428 };
 const RISE = 1.4; // how far the mountains stand up
@@ -27,9 +27,9 @@ const F = frame(12);
 
 export function createMap(root, { onPick, onLeft }) {
   const el = (tag, cls, text = '') => { const n = document.createElement(tag); n.className = cls; n.textContent = text; return n; };
-  const land = el('canvas', 'land'); const net = el('canvas', 'net'); const layer = el('div', 'marks');
-  [land, net].forEach((c) => c.setAttribute('aria-hidden', 'true'));
-  root.prepend(land, net, layer);
+  const land = el('canvas', 'land'); const net = el('canvas', 'net'); const air = el('canvas', 'net'); const layer = el('div', 'marks');
+  [land, net, air].forEach((c) => c.setAttribute('aria-hidden', 'true'));
+  root.prepend(land, net, air, layer);
   const btn = (c) => root.querySelector(`button.${c}`);
   root.style.aspectRatio = `${F.w} / ${F.outH}`;
 
@@ -50,7 +50,7 @@ export function createMap(root, { onPick, onLeft }) {
     const before = done; done = z;
     const f = frame(z); const all = (l) => l.map((r) => r.map(f.at));
     const groups = Object.values(RUNS).map(all); const { at, ...plain } = f;
-    const job = new Worker(new URL('./paint.js?v=30', import.meta.url));
+    const job = new Worker(new URL('./paint.js?v=31', import.meta.url));
     job.onerror = () => { done = before; };
     job.onmessage = ({ data }) => {
       job.terminate();
@@ -111,6 +111,7 @@ export function createMap(root, { onPick, onLeft }) {
     btn('out').disabled = k <= least + 0.01; btn('in').disabled = k >= MAX * least;
     if (W * k * (devicePixelRatio || 1) > 2000) paint(13);
     if (!queued) { queued = true; requestAnimationFrame(drawNet); }
+    wake();
   }
   function zoom(to, cx = VW / 2, cy = VH / 2) {
     const n = clamp(to, least, MAX * least);
@@ -134,6 +135,54 @@ export function createMap(root, { onPick, onLeft }) {
   const full = (on) => { root.classList.toggle('full', on); document.documentElement.classList.toggle('locked', on); btn('wide').setAttribute('aria-label', on ? 'Close full screen' : 'Full screen'); measure(); };
   btn('wide').addEventListener('click', () => full(!root.classList.contains('full')));
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && root.classList.contains('full')) full(false); });
+
+  // ---------- The weather on the map: cloud shade and snow where it snows, and the dark of the night ----------
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  const FW = 44; const FH = 38; const field = new Float32Array(FW * FH);
+  const veil = document.createElement('canvas'); veil.width = FW; veil.height = FH;
+  let night = 0; let dark = 0; let wet = false; let looping = 0; let last = 0; let shown = true;
+  const flakes = Array.from({ length: 4500 }, () => ({ x: Math.random(), y: Math.random(), v: 0.6 + Math.random() * 0.8, r: 0.7 + Math.random() ** 2 * 2.1, p: Math.random() * 7, c: Math.random() }));
+  function sky(rate, n) {
+    night = n;
+    const src = marks.map((m) => ({ u: m.u, v: m.v, i: Math.min(1, rate(m.p.id) / 1.4) ** 0.6 }));
+    wet = src.some((q) => q.i > 0);
+    const c = veil.getContext('2d'); const d = c.createImageData(FW, FH);
+    for (let y = 0; y < FH; y += 1) for (let x = 0; x < FW; x += 1) {
+      let a = 0; let b = 0.05;
+      src.forEach((q) => { const e = Math.exp(-(((x + 0.5) / FW - q.u) ** 2 + (((y + 0.5) / FH - q.v) * 0.9) ** 2) / 0.009); a += e * q.i; b += e; });
+      const f = a / b; field[y * FW + x] = f; const o = (y * FW + x) * 4;
+      d.data[o] = 58; d.data[o + 1] = 68; d.data[o + 2] = 80; d.data[o + 3] = f * 130;
+    }
+    c.putImageData(d, 0, 0);
+    if (!looping) { last = performance.now(); looping = requestAnimationFrame(blow); }
+  }
+  function blow(now) {
+    looping = 0;
+    if (!VW) return;
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    dark += (night - dark) * Math.min(1, dt * 6); if (Math.abs(night - dark) < 0.01) dark = night;
+    const d = Math.min(2, devicePixelRatio || 1); const pw = Math.round(VW * d); const ph = Math.round(VH * d);
+    if (air.width !== pw || air.height !== ph) { air.width = pw; air.height = ph; }
+    const c = air.getContext('2d'); c.setTransform(d, 0, 0, d, 0, 0); c.clearRect(0, 0, VW, VH);
+    if (dark) { c.fillStyle = `rgba(10,16,30,${0.58 * dark})`; c.fillRect(0, 0, VW, VH); }
+    if (wet) {
+      c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'; c.drawImage(veil, tx, ty, W * k, H * k);
+      const n = Math.min(flakes.length, Math.round((VW * VH) / 120)); c.fillStyle = '#fff'; const t = now / 1000;
+      c.beginPath();
+      for (let i = 0; i < n; i += 1) {
+        const f = flakes[i];
+        if (!calm.matches) { f.y += (f.v * dt * 62) / VH; f.x += (Math.sin(t * 0.8 + f.p) * 9 * dt) / VW; if (f.y > 1) { f.y -= 1; f.x = Math.random(); } if (f.x > 1) f.x -= 1; if (f.x < 0) f.x += 1; }
+        const x = f.x * VW; const y = f.y * VH; const gx = Math.floor(((x - tx) / (W * k)) * FW); const gy = Math.floor(((y - ty) / (H * k)) * FH);
+        if (gx < 0 || gy < 0 || gx >= FW || gy >= FH || f.c > field[gy * FW + gx] * 1.15) continue;
+        c.moveTo(x + f.r, y); c.arc(x, y, f.r, 0, 7);
+      }
+      c.fill();
+    }
+    if (shown && !document.hidden && ((wet && !calm.matches) || dark !== night)) looping = requestAnimationFrame(blow);
+  }
+  const wake = () => { if (!looping) { last = performance.now(); looping = requestAnimationFrame(blow); } };
+  new IntersectionObserver(([e]) => { shown = e.isIntersecting; if (shown) wake(); }).observe(root);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
 
   // One finger moves a map that is zoomed in, two fingers zoom. At full size one finger still scrolls the page.
   const at = new Map(); let far = null; let travel = 0;
@@ -159,8 +208,11 @@ export function createMap(root, { onPick, onLeft }) {
     if (id) { if (root.classList.contains('full')) full(false); onPick(id); }
   });
 
-  return (read) => {
+  let first = true;
+  const show = (read) => {
     marks.forEach((m) => { const { text, frost, label } = read(m.p.id); m.a.textContent = text; m.a.classList.toggle('thaw', !frost); m.a.setAttribute('aria-label', label); });
-    root.classList.add('ready'); measure();
+    if (first) { first = false; root.classList.add('ready'); measure(); }
   };
+  show.sky = sky;
+  return show;
 }

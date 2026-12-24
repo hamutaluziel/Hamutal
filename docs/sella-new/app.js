@@ -1,8 +1,8 @@
 // Two screens. The first is a choice of places. The second is one place, and nothing on it is about any other.
-import { PLACES, placeById, CAMS } from './places.js?v=30';
-import { loadWeather, SKY, SKI_HOURS, tempNow } from './weather.js?v=30';
-import { createMap } from './map.js?v=30';
-import { createViewer, newest, romeToday } from './viewer.js?v=30';
+import { PLACES, placeById, CAMS } from './places.js?v=31';
+import { loadWeather, SKY, tempNow, hourAt } from './weather.js?v=31';
+import { createMap } from './map.js?v=31';
+import { createViewer, newest, romeToday } from './viewer.js?v=31';
 
 const $ = (s) => document.querySelector(s);
 const make = (tag, props = {}, ...kids) => { const el = Object.assign(document.createElement(tag), props); el.append(...kids); return el; };
@@ -67,68 +67,46 @@ function drawHome() {
   });
 }
 const paintMap = createMap($('#map'), { onLeft: (n) => { $('#map-more').hidden = !n; }, onPick: (id) => { fromHome = true; location.hash = id; } });
+// The map is the forecast. 0 is now, and every step is an hour further.
+const ahead = $('#ahead');
+let step = 0; let running = 0;
+const HIGH = PLACES.filter((p) => p.high);
+const hourStart = () => Math.floor(Date.now() / 3600e3) * 3600e3;
 function drawMap() {
-  paintMap((id) => { const t = Math.round(tempNow(wx.places[id])); return { text: deg(t), frost: t < 0, label: `${placeById[id].name}, ${t} degrees` }; });
-  $('#map-time').textContent = `Temperatures at ${clockOf(Date.now())}`;
+  if (!wx) return;
+  const ms = step ? hourStart() + step * 3600e3 : Date.now();
+  const at = Object.fromEntries(PLACES.map((p) => { const w = wx.places[p.id]; const h = hourAt(w, ms); return [p.id, step ? h : { t: tempNow(w), s: w.snowing ? Math.max(0.4, h.s) : 0 }]; }));
+  paintMap((id) => { const t = Math.round(at[id].t); return { text: deg(t), frost: t < 0, label: `${placeById[id].name}, ${t} degrees` }; });
+  const [hh, mm] = clockOf(ms).split(':').map(Number); const clock = hh + mm / 60;
+  paintMap.sky((id) => at[id].s, Math.min(1, Math.max(0, clock < 12 ? 7.8 - clock : clock - 16.2) / 1.6));
+  const iso = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' }).format(ms);
+  const day = iso === romeToday() ? 'Today' : iso === romeToday(1) ? 'Tomorrow' : say(iso, { weekday: 'long', day: 'numeric', month: 'long' });
+  $('#map-time').textContent = step ? `${day}, ${clockOf(ms)}` : `Now, ${clockOf(ms)}`;
+  const deep = HIGH.reduce((n, p) => { const l = wx.places[p.id].line; const a = Math.floor((Date.now() - l.from) / 3600e3) + 1; return n + l.s.slice(a, a + step).reduce((x, y) => x + y, 0); }, 0) / HIGH.length;
+  $('#map-snow').textContent = !step ? 'Press play to see the next ten days' : deep < 0.5 ? 'No new snow yet' : `${Math.round(deep)} cm of new snow by then`;
+  ahead.setAttribute('aria-valuetext', $('#map-time').textContent);
 }
-
-// ---------- Where it is clear, hour by hour ----------
-const VIEW = ['seceda', 'dantercepies', 'passosella', 'belvedere', 'portavescovo', 'boe', 'alpedisiusi'];
-const SEE = ['Clear', 'Fair', 'Poor', 'In cloud'];
-const level = (m) => (m == null ? null : m >= 10000 ? 0 : m >= 4000 ? 1 : m >= 1000 ? 2 : 3);
-const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
-let viewDay = null;
-function drawView() {
-  const hourNow = +clockOf(Date.now()).slice(0, 2);
-  const [today, tomorrow] = [romeToday(), romeToday(1)];
-  const day = viewDay && viewDay >= today ? viewDay : hourNow >= SKI_HOURS.at(-1) ? tomorrow : today;
-  const late = (i) => day === today && SKI_HOURS[i] < hourNow;
-  const rows = VIEW.map((id) => {
-    const hours = wx.places[id].ski?.[day] || [];
-    const left = hours.filter((_, i) => !late(i));
-    const seen = left.filter((h) => h.see != null);
-    return { id, hours, sun: left.reduce((n, h) => n + h.sun, 0), see: seen.length ? seen.reduce((n, h) => n + level(h.see), 0) / seen.length : 9 };
-  }).filter((r) => r.hours.length).sort((a, b) => Math.round(b.sun) - Math.round(a.sun) || a.see - b.see);
-  $('.view').hidden = !rows.length;
-  if (!rows.length) return;
-  const when = day === today ? (hourNow > SKI_HOURS[0] ? 'for the rest of today' : 'today') : 'tomorrow';
-  const [top] = rows; const n = Math.round(top.sun); const least = Math.round(rows.at(-1).sun);
-  $('#view-say').textContent = n >= 1
-    ? (least >= 1 && n - least <= 1 ? `Sun on every mountain ${when}, about ${plural(n, 'hour')}.` : `Most sun ${when}: ${placeById[top.id].name}, about ${plural(n, 'hour')}.`)
-    : top.see <= 1.5 ? `Hardly any sun ${when}. The best view is from ${placeById[top.id].name}.` : `Hardly any sun ${when}, and poor visibility on every mountain.`;
-  $('#view-day').replaceChildren(...[[today, 'Today'], [tomorrow, 'Tomorrow']].map(([d, t]) => { const b = make('button', { type: 'button', textContent: t }); b.setAttribute('aria-pressed', String(d === day)); b.addEventListener('click', () => { viewDay = d; drawView(); $(`#view-day button:nth-child(${d === today ? 1 : 2})`).focus({ preventScroll: true }); }); return b; }));
-  $('#view').replaceChildren(
-    make('thead', {}, make('tr', {}, make('th', { scope: 'col' }, make('span', { className: 'sr', textContent: 'Mountain' })), ...SKI_HOURS.map((h) => make('th', { scope: 'col', textContent: String(h) })))),
-    make('tbody', {}, ...rows.map((r) => make('tr', {}, make('th', { scope: 'row' }, make('a', { href: `#${r.id}`, textContent: placeById[r.id].name })),
-      ...r.hours.map((h, i) => { const l = level(h.see); const sunny = h.sun >= 0.5 && l !== 3; const text = `${l == null ? 'No data' : SEE[l]}${sunny ? ', sun' : ''}`;
-        return make('td', { className: `s${l ?? 'x'}${late(i) ? ' late' : ''}`, title: `${SKI_HOURS[i]}:00, ${text}` }, sunny ? make('i', { className: 'sun' }) : '', make('span', { className: 'sr', textContent: text })); })))));
+function drawAhead() {
+  const l = wx.places[PLACES[0].id].line; const start = hourStart();
+  ahead.max = Math.max(1, Math.floor((l.from + (l.t.length - 1) * 3600e3 - start) / 3600e3));
+  const days = daysOf(PLACES[0].id);
+  $('#ahead-days').replaceChildren(...days.map((d, i) => { const noon = (l.from + 12 * 3600e3 + (Date.parse(`${d.date}T00:00Z`) - Date.parse(`${days[0].date}T00:00Z`)) - start) / 3600e3; const x = noon / ahead.max; const n = make('span', { textContent: say(d.date, { weekday: 'short' }).slice(0, 2) }); n.style.left = `calc(5px + (100% - 10px) * ${x})`; n.hidden = x < 0.02 || x > 0.985; return n; }));
 }
-
-// ---------- Ten days of temperature and sun ----------
-let tenDay = 0;
-function drawTen() {
-  const part = (high) => PLACES.filter((p) => p.high === high).map((p) => daysOf(p.id));
-  const [hi, lo] = [part(true), part(false)];
-  const avg = (list, i, k) => list.reduce((s, d) => s + d[i][k], 0) / list.length;
-  const days = hi[0].map((d, i) => ({ date: d.date, hi: [avg(hi, i, 'min'), avg(hi, i, 'max')], lo: [avg(lo, i, 'min'), avg(lo, i, 'max')], sun: d.sun == null ? 0 : avg(hi, i, 'sun'), light: d.light || 9 }));
-  tenDay = Math.min(tenDay, days.length - 1);
-  const top = Math.ceil((Math.max(...days.flatMap((d) => [...d.hi, ...d.lo])) + 0.5) / 5) * 5; const low = Math.floor((Math.min(...days.flatMap((d) => [...d.hi, ...d.lo])) - 0.5) / 5) * 5;
-  const y = (t) => ((top - t) / (top - low)) * 100;
-  const bar = (cls, [a, b]) => { const s = make('span', { className: cls }); s.style.top = `${y(b)}%`; s.style.height = `max(4px, ${y(a) - y(b)}%)`; return s; };
-  const lines = make('div', { className: 'grid-lines', ariaHidden: 'true' });
-  for (let t = low; t <= top; t += 5) if (t % 10 === 0 || top - low <= 15) { const l = make('span', { className: t === 0 ? 'zero' : '' }, make('b', { textContent: deg(t) })); l.style.top = `${y(t)}%`; lines.append(l); }
-  const words = (d) => { const n = d.sun < 0.5 ? 'no sun' : `${plural(Math.round(d.sun), 'hour')} of sun`; const D = d.date === romeToday() ? 'Today' : d.date === romeToday(1) ? 'Tomorrow' : say(d.date, { weekday: 'long' }); return `${D}: mountains ${deg(d.hi[0])} to ${deg(d.hi[1])}, villages ${deg(d.lo[0])} to ${deg(d.lo[1])}, ${n}.`; };
-  const cols = days.map((d, i) => {
-    const disc = make('i'); disc.style.setProperty('--f', Math.sqrt(Math.min(1, d.sun / d.light)));
-    const b = make('button', { type: 'button', className: 'day' }, make('span', { className: 'temps' }, bar('hi', d.hi), bar('lo', d.lo)), make('span', { className: 'disc' }, disc), make('span', { className: 'num', textContent: d.sun < 0.5 ? '–' : String(Math.round(d.sun)) }), make('span', { className: 'date' }, make('b', { textContent: say(d.date, { weekday: 'short' }).slice(0, 2) }), String(+d.date.slice(8))));
-    b.setAttribute('aria-label', words(d)); b.setAttribute('aria-pressed', String(i === tenDay));
-    const pick = () => { tenDay = i; cols.forEach((c, k) => c.setAttribute('aria-pressed', String(k === i))); $('#ten-say').textContent = words(d); };
-    b.addEventListener('click', pick); b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') pick(); });
-    return b;
-  });
-  $('#ten').replaceChildren(lines, ...cols);
-  $('#ten-say').textContent = words(days[tenDay]);
-}
+function stop() { cancelAnimationFrame(running); running = 0; $('#run').classList.remove('on'); $('#run').setAttribute('aria-label', 'Play the next ten days'); }
+$('#run').addEventListener('click', () => {
+  if (!wx) return;
+  if (running) { stop(); return; }
+  if (step >= +ahead.max) step = 0;
+  $('#run').classList.add('on'); $('#run').setAttribute('aria-label', 'Pause');
+  let was = performance.now(); let part = step;
+  const go = (now) => {
+    part = Math.min(+ahead.max, part + Math.min(100, now - was) / 110); was = now; // about nine hours a second
+    if (Math.floor(part) !== step) { step = Math.floor(part); ahead.value = step; drawMap(); }
+    if (step >= +ahead.max || here) stop(); else running = requestAnimationFrame(go);
+  };
+  running = requestAnimationFrame(go);
+});
+ahead.addEventListener('input', () => { stop(); step = +ahead.value; drawMap(); });
 function pictures() {
   cards.filter((c) => c.cam).forEach(async (c) => {
     try { const n = await newest(c.cam, 'tile'); if (c.img.src !== n.src) c.img.src = n.src; } catch { c.img.style.opacity = 0; }
@@ -201,7 +179,7 @@ async function weather(force) {
     $('#notice').hidden = !wx.stale;
     if (wx.stale) $('#notice span').textContent = `The weather is from ${clockOf(wx.at)}. A newer report did not arrive.`;
     document.body.classList.remove('no-weather');
-    drawHome(); drawMap(); drawView(); drawTen(); drawPlace();
+    drawHome(); drawAhead(); drawMap(); drawPlace();
   } catch {
     if (wx) return;
     document.body.classList.add('no-weather');
@@ -215,7 +193,7 @@ route(); pictures(); weather();
 
 let last = Date.now();
 // The temperatures move with the clock.
-const minute = () => { if (document.hidden || !wx) return; drawHome(); if (!here) drawMap(); drawPlace(); };
+const minute = () => { if (document.hidden || !wx) return; drawHome(); if (!here && !running) drawMap(); drawPlace(); };
 setTimeout(() => { minute(); setInterval(minute, 60e3); }, 60e3 - (Date.now() % 60e3) + 50);
 document.addEventListener('visibilitychange', minute);
 function tick() { if (document.hidden || Date.now() - last < 600e3) return; last = Date.now(); pictures(); if (here && !$('#cam').hidden) viewer.refresh(); weather(); }
@@ -223,7 +201,7 @@ setInterval(tick, 60e3);
 document.addEventListener('visibilitychange', tick);
 
 // Safari can hold on to an old page. When a newer one is out, load it.
-const VERSION = 30;
+const VERSION = 31;
 async function newer() {
   try {
     const v = +(await (await fetch(`version.txt?${Date.now()}`, { cache: 'no-store' })).text());
