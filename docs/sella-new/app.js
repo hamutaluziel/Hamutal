@@ -1,7 +1,7 @@
 // Two screens. The first is a choice of places. The second is one place, and nothing on it is about any other.
-import { PLACES, placeById, CAMS } from './places.js?v=16';
-import { loadWeather, SKY } from './weather.js?v=16';
-import { createViewer, newest, romeToday } from './viewer.js?v=16';
+import { PLACES, placeById, CAMS } from './places.js?v=17';
+import { loadWeather, SKY } from './weather.js?v=17';
+import { createViewer, newest, romeToday } from './viewer.js?v=17';
 
 const $ = (s) => document.querySelector(s);
 const make = (tag, props = {}, ...kids) => { const el = Object.assign(document.createElement(tag), props); el.append(...kids); return el; };
@@ -84,9 +84,11 @@ function drawPlace() {
     make('div', {}, make('dt', { textContent: 'Now' }), make('dd', { textContent: deg(w.temp) }), make('dd', { className: 'word', textContent: cap(sky(w)) })),
     make('div', {}, make('dt', { textContent: 'On the ground' }), make('dd', { textContent: w.depth == null ? '–' : String(Math.round(w.depth)) }), make('dd', { className: 'word', textContent: 'cm of snow' })),
   );
+  const real = days.find((d) => d.snow >= 0.5); // a few flakes in the rain do not count
   $('#next').textContent = w.snowing
     ? (w.until ? `It should stop snowing ${dayName(w.until)} at about ${w.until.slice(11, 16)}.` : 'It keeps snowing for the coming days.')
-    : (w.next ? `Next snow ${dayName(w.next)} at about ${w.next.slice(11, 16)}.` : 'No snow is expected in the next ten days.');
+    : !real ? 'No snow is expected in the next ten days.'
+      : w.next?.slice(0, 10) === real.date ? `Next snow ${dayName(w.next)} at about ${w.next.slice(11, 16)}.` : `Next snow ${dayName(real.date) === say(real.date, { weekday: 'long' }) ? `on ${say(real.date, { weekday: 'long', day: 'numeric', month: 'long' })}` : dayName(real.date)}.`;
   const top = Math.max(15, ...days.map((d) => d.snow));
   $('#days').replaceChildren(...days.map((d) => {
     const bar = make('i'); bar.style.width = d.snow < 0.5 ? '0' : `${(d.snow / top) * 100}%`;
@@ -153,7 +155,7 @@ setInterval(tick, 60e3);
 document.addEventListener('visibilitychange', tick);
 
 // Safari can hold on to an old page. When a newer one is out, load it.
-const VERSION = 16;
+const VERSION = 17;
 async function newer() {
   try {
     const v = +(await (await fetch(`version.txt?${Date.now()}`, { cache: 'no-store' })).text());
