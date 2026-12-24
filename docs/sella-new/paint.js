@@ -62,20 +62,20 @@ onmessage = async ({ data: a }) => {
       const stand = clamp((z - wide[i]) / 260, -1, 1);
       let lit = clamp((gx * 0.95 - gy * 0.42 + 0.6) / Math.hypot(gx * 1.3, gy * 1.3, 1), 0, 1);
       lit = clamp(lit * (1 - 0.62 * cast[i]) + stand * 0.13 + (grain - 0.5) * 0.08 + (fine - 0.5) * 0.06, 0, 1);
-      const t = step(0.08, 0.72, lit);
+      const t = clamp((lit - 0.06) / 0.8, 0, 1) ** 0.85;
       // snow: slate violet in the shade, a little warm in the sun
-      let r = 104 + 148 * t; let g = 122 + 128 * t; let b = 158 + 87 * t;
+      let r = 96 + 158 * t; let g = 115 + 137 * t; let b = 152 + 96 * t;
       // dolomite: rust and rose in the sun, plum in the shade, with ledges that hold snow
-      const streak = noise(u / 1.5, z / 90); const bed = noise(u / 22, z / 24);
-      const rock = step(0.72, 1.12, slope + (streak - 0.5) * 0.5 + (bed - 0.5) * 0.45) * step(1720, 1980, z);
+      const streak = noise(u / 1.5, z / 90) * 0.6 + noise(u / 5, z / 160) * 0.4; const bed = noise(u / 22, z / 24);
+      const rock = step(0.66, 1.3, slope + (streak - 0.5) * 0.42 + (bed - 0.5) * 0.3) * step(1720, 1980, z);
       if (rock > 0) {
         const q = 0.78 + 0.34 * streak + 0.2 * (bed - 0.5); const k = rock * 0.94;
-        r += ((74 + 122 * t) * q - r) * k; g += ((56 + 82 * t) * q - g) * k; b += ((68 + 42 * t) * q - b) * k;
+        r += ((70 + 122 * t) * q - r) * k; g += ((58 + 92 * t) * q - g) * k; b += ((70 + 58 * t) * q - b) * k;
       }
       const clump = noise(u / 11, v / 11) * 0.55 + noise(u / 4, v / 4) * 0.45;
       const wood = (1 - step(1860, 2090, z + (clump - 0.5) * 300)) * step(0.12, 0.28, slope + (clump - 0.5) * 0.3) * (1 - step(0.95, 1.3, slope)) * (1 - open[i] / 255);
       tree[i] = wood * 255;
-      const under = wood * 0.45; r += (88 - r) * under; g += (104 - g) * under; b += (126 - b) * under;
+      const under = wood * 0.72; r += (88 - r) * under; g += (104 - g) * under; b += (126 - b) * under;
       const far = air(y); r += (168 - r) * far; g += (194 - g) * far; b += (218 - b) * far;
       col[i * 3] = r; col[i * 3 + 1] = g; col[i * 3 + 2] = b;
     }
@@ -84,7 +84,7 @@ onmessage = async ({ data: a }) => {
     // A winter sky: deep blue above, pale at the horizon, with a thin veil of cloud.
     const line = top * 0.78;
     for (let y = 0; y < outH; y += 1) { const q = clamp(y / line, 0, 1); const k = q * q * (0.55 + 0.45 * q); for (let x = 0; x < w; x += 1) {
-      const i = (y * w + x) * 4; const veil = step(0.52, 0.95, noise(x / S / 130 + 3, y / S / 13) * 0.6 + noise(x / S / 42, y / S / 7) * 0.4) * step(0.15, 0.6, q) * 0.5;
+      const i = (y * w + x) * 4; const veil = step(0.52, 0.95, noise(x / S / 130 + 3, y / S / 13) * 0.6 + noise(x / S / 42, y / S / 7) * 0.4) * step(0.15, 0.6, q) * 0.22;
       const c = [8 + 170 * k, 58 + 150 * k, 112 + 116 * k]; for (let n = 0; n < 3; n += 1) px[i + n] = c[n] + ([232, 239, 245][n] - c[n]) * veil + (rnd(x, y) - 0.5) * 2; px[i + 3] = 255; } }
     const seen = new Uint8Array(w * h);
     for (let x = 0; x < w; x += 1) {
@@ -115,10 +115,10 @@ onmessage = async ({ data: a }) => {
         const d = Math.hypot(near.x - x, near.y - y) / near.r; const flat = Math.abs(e[at] - e[Math.min(h - 1, y + 2) * w + x]) / (2 * m);
         if (flat < 0.3 && rnd(x * 3, y * 5) < (1 - d) * (big ? 0.12 : 0.3)) { const n = big ? 3 : 2; for (let q = 0; q < n; q += 1) for (let s = 0; s < n; s += 1) { const c = q === 0 ? [236, 236, 236] : s < n - 1 ? [168, 122, 84] : [104, 74, 60]; dot(x + s, oy - n + q, ...c, 0.95); } continue; }
       }
-      if (tree[at] / 255 < 0.2 + rnd(i + 7, j + 3) * (big ? 1.0 : 0.75)) continue;
+      if (tree[at] / 255 < 0.2 + rnd(i + 7, j + 3) * (big ? 0.95 : 0.8)) continue;
       const H = tall - 1 + Math.floor(rnd(x, y) * 3); const sun = 1 - cast[at] * 0.35; const v = (0.82 + rnd(y, x) * 0.36) * sun;
       for (let q = 0; q < H; q += 1) { const half = (q / H) * H * 0.27; for (let s = -Math.ceil(half); s <= Math.ceil(half); s += 1) {
-        const f = clamp(half + 0.5 - Math.abs(s), 0, 1) * 0.9; if (!f) continue; const c = s < 0 ? [112, 128, 138] : [44, 58, 76];
+        const f = clamp(half + 0.5 - Math.abs(s), 0, 1) * 0.9; if (!f) continue; const c = s < 0 ? [108, 124, 138] : [50, 65, 84];
         dot(x + s, oy - H + 1 + q, c[0] * v + (160 - c[0] * v) * far, c[1] * v + (184 - c[1] * v) * far, c[2] * v + (208 - c[2] * v) * far, f); } }
     }
 
