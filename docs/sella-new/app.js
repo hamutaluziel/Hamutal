@@ -1,7 +1,8 @@
 // Two screens. The first is a choice of places. The second is one place, and nothing on it is about any other.
-import { PLACES, placeById, CAMS } from './places.js?v=17';
-import { loadWeather, SKY } from './weather.js?v=17';
-import { createViewer, newest, romeToday } from './viewer.js?v=17';
+import { PLACES, placeById, CAMS } from './places.js?v=18';
+import { loadWeather, SKY, tempNow } from './weather.js?v=18';
+import { createMap } from './map.js?v=18';
+import { createViewer, newest, romeToday } from './viewer.js?v=18';
 
 const $ = (s) => document.querySelector(s);
 const make = (tag, props = {}, ...kids) => { const el = Object.assign(document.createElement(tag), props); el.append(...kids); return el; };
@@ -16,6 +17,7 @@ const clockOf = (ms) => new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minu
 
 let wx = null;
 let here = null;
+let fromHome = false;
 const daysOf = (id) => wx.places[id].days.filter((d) => d.date >= romeToday());
 const sky = (w) => (w.snowing ? 'snowing' : SKY(w.code));
 
@@ -59,10 +61,15 @@ function drawHome() {
   $('#sum').textContent = `${falling ? `Snowing now at ${falling} of ${PLACES.length} places. ` : ''}${ahead}${rainy > 2 ? ` Rain today in ${rainy} places lower down.` : ''}`;
   cards.forEach((c) => {
     const w = wx.places[c.id];
-    c.now.textContent = `${deg(w.temp)}, ${sky(w)}`;
+    c.now.textContent = `${deg(tempNow(w))}, ${sky(w)}`;
     c.snow.textContent = fresh(c.id);
     c.snow.className = / cm /.test(fresh(c.id)) ? 'some' : 'none';
   });
+}
+const paintMap = createMap($('#map'), { onLeft: (n) => { $('#map-more').hidden = !n; }, onPick: (id) => { fromHome = true; location.hash = id; } });
+function drawMap() {
+  paintMap((id) => { const t = Math.round(tempNow(wx.places[id])); return { text: deg(t), frost: t < 0, label: `${placeById[id].name}, ${t} degrees` }; });
+  $('#map-time').textContent = `Temperatures at ${clockOf(Date.now())}`;
 }
 function pictures() {
   cards.filter((c) => c.cam).forEach(async (c) => {
@@ -81,7 +88,7 @@ function drawPlace() {
   const w = wx.places[here];
   const days = daysOf(here);
   $('#now').replaceChildren(
-    make('div', {}, make('dt', { textContent: 'Now' }), make('dd', { textContent: deg(w.temp) }), make('dd', { className: 'word', textContent: cap(sky(w)) })),
+    make('div', {}, make('dt', { textContent: 'Now' }), make('dd', { textContent: deg(tempNow(w)) }), make('dd', { className: 'word', textContent: cap(sky(w)) })),
     make('div', {}, make('dt', { textContent: 'On the ground' }), make('dd', { textContent: w.depth == null ? '–' : String(Math.round(w.depth)) }), make('dd', { className: 'word', textContent: 'cm of snow' })),
   );
   const real = days.find((d) => d.snow >= 0.5); // a few flakes in the rain do not count
@@ -107,7 +114,7 @@ function route() {
   here = p ? id : null;
   $('#home').hidden = Boolean(p);
   $('#place').hidden = !p;
-  if (!p) { document.title = 'Sella Ronda'; scrollTo(0, homeAt); return; }
+  if (!p) { document.title = 'Sella Ronda'; if (wx) drawMap(); scrollTo(0, homeAt); return; }
   document.title = `${p.name}, Sella Ronda`;
   $('#name').textContent = p.name;
   $('#where').textContent = `${metres(p.elev)}, ${p.valley}`;
@@ -126,7 +133,6 @@ function route() {
   $('#name').focus({ preventScroll: true });
 }
 $('#back').addEventListener('click', (e) => { e.preventDefault(); if (fromHome) history.back(); else location.hash = ''; });
-let fromHome = false;
 $('#home').addEventListener('click', (e) => { if (e.target.closest('a')) fromHome = true; });
 addEventListener('hashchange', () => { route(); if (!here) fromHome = false; });
 
@@ -137,7 +143,7 @@ async function weather(force) {
     $('#notice').hidden = !wx.stale;
     if (wx.stale) $('#notice span').textContent = `The weather is from ${clockOf(wx.at)}. A newer report did not arrive.`;
     document.body.classList.remove('no-weather');
-    drawHome(); drawPlace();
+    drawHome(); drawMap(); drawPlace();
   } catch {
     if (wx) return;
     document.body.classList.add('no-weather');
@@ -150,12 +156,16 @@ $('#retry').addEventListener('click', () => weather(true));
 route(); pictures(); weather();
 
 let last = Date.now();
+// The temperatures move with the clock.
+const minute = () => { if (document.hidden || !wx) return; drawHome(); if (!here) drawMap(); drawPlace(); };
+setTimeout(() => { minute(); setInterval(minute, 60e3); }, 60e3 - (Date.now() % 60e3) + 50);
+document.addEventListener('visibilitychange', minute);
 function tick() { if (document.hidden || Date.now() - last < 600e3) return; last = Date.now(); pictures(); if (here && !$('#cam').hidden) viewer.refresh(); weather(); }
 setInterval(tick, 60e3);
 document.addEventListener('visibilitychange', tick);
 
 // Safari can hold on to an old page. When a newer one is out, load it.
-const VERSION = 17;
+const VERSION = 18;
 async function newer() {
   try {
     const v = +(await (await fetch(`version.txt?${Date.now()}`, { cache: 'no-store' })).text());

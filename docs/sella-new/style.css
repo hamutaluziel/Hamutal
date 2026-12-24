@@ -1,7 +1,5 @@
 /* Sella Ronda. White, one typeface, square pictures. Color means new snow and nothing else. */
-:root { --c: #ff6a1a; --k: #111; --soft: #666; --line: #e2e2e2; --pad: clamp(18px, 4vw, 56px); color-scheme: light; }
-[data-ink="forest"] { --c: #ff8fc7; --k: #0c3b2e; } [data-ink="lime"] { --c: #b4ec1e; --k: #16204f; } [data-ink="plum"] { --c: #a98cff; --k: #330f3f; } [data-ink="wine"] { --c: #43d6a2; --k: #4d0f2b; }
-[data-ink="sun"] { --c: #ffd900; } [data-ink="cocoa"] { --c: #6cc3fb; --k: #3b1a10; } [data-ink="peach"] { --c: #ff9c6b; --k: #23247a; }
+:root { --c: #ff8fc7; --k: #0c3b2e; --soft: #5b6f68; --line: #dde5e1; --pad: clamp(18px, 4vw, 56px); color-scheme: light; }
 *, *::before, *::after { box-sizing: border-box; border-radius: 0; }
 html { -webkit-text-size-adjust: 100%; } html.locked, html.locked body { overflow: hidden; }
 body { margin: 0; background: #fff; color: var(--k); font: 500 17px/1.4 "Inter Tight", "Inter Display", Inter, "Helvetica Neue", Helvetica, Arial, sans-serif; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
@@ -28,6 +26,17 @@ main { max-width: 1320px; margin-inline: auto; padding: calc(env(safe-area-inset
 .list a { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 16px; padding: 13px 0; text-decoration: none; } .list b { grid-row: 1 / 3; align-self: center; font-size: 1.125rem; letter-spacing: -.01em; } .list span { text-align: right; }
 .grid a:hover b, .list a:hover b { text-decoration: underline; text-underline-offset: .18em; }
 .no-weather :is(.facts, .list span, .grid a > span:not(.pic)) { display: none; }
+
+/* The map */
+.area { margin: 26px calc(var(--pad) * -1) 0; }
+.map { position: relative; overflow: hidden; background: #e9f0ec; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; } .map.near { touch-action: none; cursor: grab; }
+.land { position: absolute; inset: 0; width: 100%; height: 100%; transform-origin: 0 0; opacity: 0; transition: opacity .4s; } .land.drawn { opacity: 1; }
+.marks { position: absolute; top: 0; left: 0; visibility: hidden; } .ready .marks { visibility: visible; } .marks > * { position: absolute; top: 0; left: 0; white-space: nowrap; }
+.temp { min-width: 32px; padding: 0 5px; height: 24px; line-height: 24px; text-align: center; font-size: .9375rem; font-weight: 700; text-decoration: none; background: var(--k); color: #fff; } .temp.thaw { background: #fff; color: var(--k); }
+.spot { font-size: .8125rem; line-height: 17px; font-weight: 700; padding: 0 2px; text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 3px #fff, 0 0 4px #fff; } .spot.peak { font-weight: 500; font-size: .9375rem; }
+.map .over { left: 10px; top: 10px; right: auto; gap: 1px; } .map button { color: var(--k); } .map button:disabled { cursor: default; } .map button:disabled svg { opacity: .3; }
+.key { display: flex; flex-wrap: wrap; gap: 2px 18px; padding: 12px var(--pad) 0; } .key b { flex-basis: 100%; } #map-more { color: var(--soft); } .key span { display: inline-flex; align-items: center; gap: 7px; } .key i { width: 14px; height: 14px; background: var(--k); } .key .thaw { background: #fff; border: 1.5px solid var(--k); }
+.no-weather .area { display: none; }
 
 /* One place */
 #place nav { margin: -14px 0 14px -6px; } #back { display: inline-flex; align-items: center; gap: 4px; min-height: 48px; padding-right: 12px; text-decoration: none; } #back:hover { text-decoration: underline; }
@@ -61,6 +70,7 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 10p
 footer { max-width: 1320px; margin: 64px auto 0; padding: 20px var(--pad) calc(env(safe-area-inset-bottom) + 40px); color: var(--soft); font-size: .9375rem; display: grid; gap: 8px; }
 
 @media (min-width: 900px) {
+  .area { margin-inline: 0; max-width: calc(82svh * 1.27); } .key { padding-inline: 0; } .key b { flex-basis: auto; } .spot { font-size: .9375rem; }
   .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 40px 24px; } .list { columns: 2; column-gap: 56px; } .list li { break-inside: avoid; } .list li:last-child { border-bottom: 0; }
   #place:not([hidden]) { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 0 56px; } #place nav, #place header { grid-column: 1 / -1; }
   .cam { margin-inline: 0; } .stage { height: min(66svh, 640px); } .time, .tabs { padding-inline: 0; } .facts { margin-top: 22px; align-content: start; } .viewer.full .time { padding-inline: var(--pad); }

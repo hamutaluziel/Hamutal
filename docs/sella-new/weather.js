@@ -1,16 +1,24 @@
 // Snow and weather from Open-Meteo, for all places in one request.
 // The last good answer is kept on the device, so a failed request never empties the page.
-import { PLACES } from './places.js?v=17';
+import { PLACES } from './places.js?v=18';
 
-const KEY = 'sella.weather.v4';
+const KEY = 'sella.weather.v5';
 const FRESH = 25 * 60e3;
 const URL_ = 'https://api.open-meteo.com/v1/forecast'
   + `?latitude=${PLACES.map((p) => p.lat)}&longitude=${PLACES.map((p) => p.lon)}&elevation=${PLACES.map((p) => p.elev)}`
   + '&current=temperature_2m,weather_code,snowfall,snow_depth,is_day&hourly=snowfall'
+  + '&minutely_15=temperature_2m&past_minutely_15=4&forecast_minutely_15=24'
   + '&daily=rain_sum,snowfall_sum,temperature_2m_max,temperature_2m_min&past_days=3&forecast_days=10&timezone=Europe%2FRome';
 
 const read = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } };
 const write = (v) => { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch { /* private mode */ } };
+// The forecast has a temperature every 15 minutes. This is the one for the minute it is now.
+export function tempNow(w, t = Date.now()) {
+  const q = w.quarters; const i = q ? (t - q.from) / 900e3 : -1;
+  if (!(i >= 0 && i < q.t.length - 1)) return w.temp;
+  const a = q.t[Math.floor(i)]; const b = q.t[Math.floor(i) + 1];
+  return a == null || b == null ? w.temp : a + (b - a) * (i % 1);
+}
 const isSnow = (code) => (code >= 71 && code <= 77) || code === 85 || code === 86;
 const sum = (a) => a.reduce((x, y) => x + (y || 0), 0);
 
@@ -41,6 +49,7 @@ function shape(raw) {
     if (until && until <= now) until = null;
     out[PLACES[i].id] = {
       temp: loc.current.temperature_2m,
+      quarters: loc.minutely_15 && { from: Date.parse(`${loc.minutely_15.time[0]}Z`) - loc.utc_offset_seconds * 1000, t: loc.minutely_15.temperature_2m },
       code: loc.current.weather_code,
       isDay: loc.current.is_day === 1,
       snowing, until, next,
