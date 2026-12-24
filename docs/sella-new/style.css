@@ -1,5 +1,5 @@
 /* Sella Ronda. White, one typeface, square pictures. Color means new snow and nothing else. */
-:root { --c: #ff8fc7; --k: #0c3b2e; --soft: #5b6f68; --line: #dde5e1; --pad: clamp(18px, 4vw, 56px); color-scheme: light; }
+:root { --c: #7cc4f5; --k: #14181c; --soft: #5f676e; --line: #e1e5e8; --pad: clamp(18px, 4vw, 56px); color-scheme: light; }
 *, *::before, *::after { box-sizing: border-box; border-radius: 0; }
 html { -webkit-text-size-adjust: 100%; } html.locked, html.locked body { overflow: hidden; }
 body { margin: 0; background: #fff; color: var(--k); font: 500 17px/1.4 "Inter Tight", "Inter Display", Inter, "Helvetica Neue", Helvetica, Arial, sans-serif; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
@@ -29,14 +29,17 @@ main { max-width: 1320px; margin-inline: auto; padding: calc(env(safe-area-inset
 
 /* The map */
 .area { margin: 26px calc(var(--pad) * -1) 0; }
-.map { position: relative; overflow: hidden; background: #e9f0ec; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; } .map.near { touch-action: none; cursor: grab; }
-.land { position: absolute; inset: 0; width: 100%; height: 100%; transform-origin: 0 0; opacity: 0; transition: opacity .4s; } .land.drawn { opacity: 1; }
+.map { position: relative; overflow: hidden; background: #dcebf8; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; } .map.near { touch-action: none; cursor: grab; }
+.net { position: absolute; inset: 0; width: 100%; height: 100%; } .land { position: absolute; top: 0; left: 0; transform-origin: 0 0; opacity: 0; transition: opacity .4s; } .land.drawn { opacity: 1; }
 .marks { position: absolute; top: 0; left: 0; visibility: hidden; } .ready .marks { visibility: visible; } .marks > * { position: absolute; top: 0; left: 0; white-space: nowrap; }
 .temp { min-width: 32px; padding: 0 5px; height: 24px; line-height: 24px; text-align: center; font-size: .9375rem; font-weight: 700; text-decoration: none; background: var(--k); color: #fff; } .temp.thaw { background: #fff; color: var(--k); }
 .spot { font-size: .8125rem; line-height: 17px; font-weight: 700; padding: 0 2px; text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 3px #fff, 0 0 4px #fff; } .spot.peak { font-weight: 500; font-size: .9375rem; }
 .map .over { left: 10px; top: 10px; right: auto; gap: 1px; } .map button { color: var(--k); } .map button:disabled { cursor: default; } .map button:disabled svg { opacity: .3; }
 .key { display: flex; flex-wrap: wrap; gap: 2px 18px; padding: 12px var(--pad) 0; } .key b { flex-basis: 100%; } #map-more { color: var(--soft); } .key span { display: inline-flex; align-items: center; gap: 7px; } .key i { width: 14px; height: 14px; background: var(--k); } .key .thaw { background: #fff; border: 1.5px solid var(--k); }
 .no-weather .area { display: none; }
+
+.map .shut, .map.full .open { display: none; } .map.full .shut { display: inline; } .map.full { position: fixed; inset: 0; z-index: 20; aspect-ratio: auto !important; touch-action: none; } .map.full .over { top: calc(env(safe-area-inset-top) + 10px); }
+.key.runs { padding-top: 2px; } .key .easy, .key .medium, .key .hard { height: 4px; width: 18px; } .key .easy { background: #1f7ae0; } .key .medium { background: #e5322d; } .key .hard { background: #15181b; } .key .lift { height: 1.5px; width: 18px; }
 
 /* One place */
 #place nav { margin: -14px 0 14px -6px; } #back { display: inline-flex; align-items: center; gap: 4px; min-height: 48px; padding-right: 12px; text-decoration: none; } #back:hover { text-decoration: underline; }

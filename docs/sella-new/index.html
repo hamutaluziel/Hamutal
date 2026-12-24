@@ -10,8 +10,8 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;700&display=swap">
-<link rel="stylesheet" href="style.css?v=18">
-<script type="module" src="app.js?v=18"></script>
+<link rel="stylesheet" href="style.css?v=19">
+<script type="module" src="app.js?v=19"></script>
 </head>
 <body>
 
@@ -20,8 +20,9 @@
   <p class="sum" id="sum" aria-live="polite">Reading the weather</p>
   <p class="notice" id="notice" hidden><span></span> <button type="button" id="retry">Try again</button></p>
   <section class="area" aria-label="Map with the temperature now">
-    <div class="map" id="map"><div class="over"><button type="button" class="in" aria-label="Zoom in"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button><button type="button" class="out" aria-label="Zoom out" disabled><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button></div></div>
-    <p class="key"><b id="map-time"></b><span><i></i>Below zero</span><span><i class="thaw"></i>Zero and above</span><span id="map-more" hidden>Zoom in for more places</span></p>
+    <div class="map" id="map"><div class="over"><button type="button" class="in" aria-label="Zoom in"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button><button type="button" class="out" aria-label="Zoom out" disabled><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button><button type="button" class="wide" aria-label="Full screen"><svg viewBox="0 0 24 24"><path class="open" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><path class="shut" d="m5 5 14 14M19 5 5 19"/></svg></button></div></div>
+    <p class="key"><b id="map-time"></b><span><i></i>Below zero</span><span><i class="thaw"></i>Zero and above</span></p>
+    <p class="key runs"><span><i class="easy"></i>Easy</span><span><i class="medium"></i>Medium</span><span><i class="hard"></i>Hard</span><span><i class="lift"></i>Lift</span><span id="map-more" hidden>Zoom in for more places</span></p>
   </section>
   <h2>Choose a place</h2>
   <ul class="grid" id="grid"></ul>
@@ -68,7 +69,7 @@
 
 <footer data-behind>
   <p>Weather from <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a>. Snow on the ground is an estimate, and temperatures come from the forecast for this minute, not from a thermometer. Times are local to the Dolomites.</p>
-  <p id="credit">Pictures from Panomax, Feratel, foto-webcam.eu, it-wms, Scenari Digitali and the local tourism boards. Relief from <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Terrain Tiles</a> by Mapzen.</p>
+  <p id="credit">Pictures from Panomax, Feratel, foto-webcam.eu, it-wms, Scenari Digitali and the local tourism boards. Relief from <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Terrain Tiles</a> by Mapzen. Runs and lifts © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors. The trees and rock are drawn by height and steepness, so use the resort’s own map to ski by.</p>
 </footer>
 </body>
 </html>
