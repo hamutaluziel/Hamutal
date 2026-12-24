@@ -1,29 +1,27 @@
 // The ski map: the painted land, the runs and lifts on it, and the temperature of every place where it stands.
-import { PLACES } from './places.js?v=26';
-import { RUNS, LIFTS } from './runs.js?v=26';
+import { PLACES } from './places.js?v=27';
+import { RUNS, LIFTS } from './runs.js?v=27';
 
-const BOX = { w: 11.55, e: 12.0, n: 46.641, s: 46.43 };
-const RISE = 1.9; // how far the mountains stand up
+const BOX = { w: 11.604, e: 11.966, n: 46.706, s: 46.428 };
+const RISE = 1.4; // how far the mountains stand up
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const MAX = 6;
 const FIRST = ['selva', 'corvara', 'canazei', 'arabba', 'ortisei', 'seceda', 'alpedisiusi', 'passosella', 'badia', 'portavescovo', 'cristina', 'sancassiano', 'pordoi', 'lavilla', 'boe', 'colfosco', 'campitello', 'campolongo'];
 const PEAKS = [['Sassolungo', 46.5247, 11.7336], ['Sella', 46.5089, 11.8281], ['Odle', 46.6094, 11.7664], ['Sassongher', 46.5726, 11.8603], ['Marmolada', 46.4347, 11.8506]];
 const INK = { easy: '#0f6fb5', medium: '#c4182b', hard: '#14181d' };
 
-// Seen from Alta Badia towards the west, as on the painted maps: south is left, north is right, and the far west is the horizon.
-// z 12 is about 26 m to a pixel, z 13 about 13 m.
+// The same frame at any fineness: z 12 is about 26 m to a pixel, z 13 about 13 m.
 function frame(z) {
   const N = 256 * 2 ** z;
   const mx = (lon) => ((lon + 180) / 360) * N;
   const my = (lat) => { const r = (lat * Math.PI) / 180; return ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * N; };
   const x0 = Math.floor(mx(BOX.w)); const y0 = Math.floor(my(BOX.n));
-  const sw = Math.floor(mx(BOX.e)) - x0; const sh = Math.floor(my(BOX.s)) - y0; // on the globe
-  const w = sh; const h = sw; // turned
-  const m = (40075017 * Math.cos((46.54 * Math.PI) / 180)) / N; const rise = RISE / m; const top = Math.round(2650 * rise);
-  // The near ground is seen from above and the far ranges close up towards the horizon.
+  const m = (40075017 * Math.cos((46.54 * Math.PI) / 180)) / N; const rise = RISE / m; const top = Math.round(2750 * rise);
+  const w = Math.floor(mx(BOX.e)) - x0; const h = Math.floor(my(BOX.s)) - y0;
+  // As on a painted ski map, the near ground is seen from above and the far ranges close up towards the horizon.
   const G = new Float32Array(h + 1);
-  for (let y = 0; y < h; y += 1) { const t = clamp(y / h / 0.6, 0, 1); G[y + 1] = G[y] + 0.17 + 0.83 * t * t * (3 - 2 * t); }
-  return { z, x0, y0, sw, sh, w, h, m, rise, top, G, outH: Math.round(G[h] + top - 1900 * rise), at: ([lon, lat]) => [sh - (my(lat) - y0), mx(lon) - x0] };
+  for (let y = 0; y < h; y += 1) { const t = clamp(y / h / 0.62, 0, 1); G[y + 1] = G[y] + 0.3 + 0.7 * t * t * (3 - 2 * t); }
+  return { z, x0, y0, w, h, m, rise, top, G, outH: Math.round(G[h] + top - 2250 * rise), at: ([lon, lat]) => [mx(lon) - x0, my(lat) - y0] };
 }
 const F = frame(12);
 
@@ -52,7 +50,7 @@ export function createMap(root, { onPick, onLeft }) {
     const before = done; done = z;
     const f = frame(z); const all = (l) => l.map((r) => r.map(f.at));
     const groups = Object.values(RUNS).map(all); const { at, ...plain } = f;
-    const job = new Worker(new URL('./paint.js?v=26', import.meta.url));
+    const job = new Worker(new URL('./paint.js?v=27', import.meta.url));
     job.onerror = () => { done = before; };
     job.onmessage = ({ data }) => {
       job.terminate();
