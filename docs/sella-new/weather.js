@@ -1,6 +1,6 @@
 // Snow and weather from Open-Meteo, for all places in one request.
 // The last good answer is kept on the device, so a failed request never empties the page.
-import { PLACES } from './places.js?v=28';
+import { PLACES } from './places.js?v=29';
 
 const KEY = 'sella.weather.v7';
 const FRESH = 25 * 60e3;

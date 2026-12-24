@@ -1,6 +1,6 @@
 // The ski map: the painted land, the runs and lifts on it, and the temperature of every place where it stands.
-import { PLACES } from './places.js?v=28';
-import { RUNS, LIFTS } from './runs.js?v=28';
+import { PLACES } from './places.js?v=29';
+import { RUNS, LIFTS } from './runs.js?v=29';
 
 const BOX = { w: 11.604, e: 11.966, n: 46.706, s: 46.428 };
 const RISE = 1.4; // how far the mountains stand up
@@ -8,7 +8,7 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const MAX = 6;
 const FIRST = ['selva', 'corvara', 'canazei', 'arabba', 'ortisei', 'seceda', 'alpedisiusi', 'passosella', 'badia', 'portavescovo', 'cristina', 'sancassiano', 'pordoi', 'lavilla', 'boe', 'colfosco', 'campitello', 'campolongo'];
 const PEAKS = [['Sassolungo', 46.5247, 11.7336], ['Sella', 46.5089, 11.8281], ['Odle', 46.6094, 11.7664], ['Sassongher', 46.5726, 11.8603], ['Marmolada', 46.4347, 11.8506]];
-const INK = { easy: '#0f6fb5', medium: '#c4182b', hard: '#14181d' };
+const INK = { easy: '#5f9bc6', medium: '#d0757c', hard: '#77818a' };
 
 // The same frame at any fineness: z 12 is about 26 m to a pixel, z 13 about 13 m.
 function frame(z) {
@@ -50,7 +50,7 @@ export function createMap(root, { onPick, onLeft }) {
     const before = done; done = z;
     const f = frame(z); const all = (l) => l.map((r) => r.map(f.at));
     const groups = Object.values(RUNS).map(all); const { at, ...plain } = f;
-    const job = new Worker(new URL('./paint.js?v=28', import.meta.url));
+    const job = new Worker(new URL('./paint.js?v=29', import.meta.url));
     job.onerror = () => { done = before; };
     job.onmessage = ({ data }) => {
       job.terminate();
@@ -100,7 +100,7 @@ export function createMap(root, { onPick, onLeft }) {
     c.setTransform(s * d, 0, 0, s * d, tx * d, ty * d); c.lineCap = 'round'; c.lineJoin = 'round';
     c.strokeStyle = 'rgba(255,255,255,.85)'; c.lineWidth = (fine + Math.min(2, fine)) / s; paths.runs.forEach(([, p]) => c.stroke(p));
     c.lineWidth = fine / s; paths.runs.forEach(([ink, p]) => { c.strokeStyle = ink; c.stroke(p); });
-    c.strokeStyle = '#2b2f36'; c.lineWidth = Math.max(0.6, fine * 0.5) / s; c.stroke(paths.lifts);
+    c.strokeStyle = '#8d979f'; c.lineWidth = Math.max(0.6, fine * 0.45) / s; c.stroke(paths.lifts);
     if (s > 900) { const r = (fine * 1.5) / s; c.lineWidth = (fine * 0.6) / s; c.fillStyle = '#fff'; paths.ends.forEach(([x, y]) => { c.beginPath(); c.rect(x - r, y - r, 2 * r, 2 * r); c.fill(); c.stroke(); }); }
   }
   function place() {

@@ -39,7 +39,7 @@ main { max-width: 1320px; margin-inline: auto; padding: calc(env(safe-area-inset
 .no-weather .area { display: none; }
 
 .map .shut, .map.full .open { display: none; } .map.full .shut { display: inline; } .map.full { position: fixed; inset: 0; z-index: 20; aspect-ratio: auto !important; touch-action: none; } .map.full .over { top: calc(env(safe-area-inset-top) + 10px); }
-.key.runs { padding-top: 2px; } .key .easy, .key .medium, .key .hard { height: 4px; width: 18px; } .key .easy { background: #0f6fb5; } .key .medium { background: #c4182b; } .key .hard { background: #14181d; } .key .lift { height: 1.5px; width: 18px; }
+.key.runs { padding-top: 2px; } .key .easy, .key .medium, .key .hard { height: 4px; width: 18px; } .key .easy { background: #5f9bc6; } .key .medium { background: #d0757c; } .key .hard { background: #77818a; } .key .lift { background: #8d979f; height: 1.5px; width: 18px; }
 
 .official { display: flex; flex-wrap: wrap; gap: 0 22px; padding: 4px var(--pad) 0; } .official a { line-height: 44px; font-weight: 700; }
 

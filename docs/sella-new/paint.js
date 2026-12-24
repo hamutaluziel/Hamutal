@@ -122,6 +122,12 @@ onmessage = async ({ data: a }) => {
         dot(x + s, oy - H + 1 + q, c[0] * v + (160 - c[0] * v) * far, c[1] * v + (184 - c[1] * v) * far, c[2] * v + (208 - c[2] * v) * far, f); } }
     }
 
+    // Quiet the whole picture, so that the numbers on it speak first.
+    for (let i = 0; i < px.length; i += 4) {
+      const l = 0.3 * px[i] + 0.59 * px[i + 1] + 0.11 * px[i + 2];
+      px[i] = (l + (px[i] - l) * 0.5) * 0.56 + 106; px[i + 1] = (l + (px[i + 1] - l) * 0.5) * 0.56 + 107; px[i + 2] = (l + (px[i + 2] - l) * 0.5) * 0.56 + 107;
+    }
+
     const lines = (list) => list.map((l) => { const out = [];
       l.forEach((p, i) => { if (!i) { out.push([p[0], lift(p[0], p[1])]); return; } const o = l[i - 1]; const n = Math.max(1, Math.ceil(Math.hypot(p[0] - o[0], p[1] - o[1]) / (90 / m))); for (let q = 1; q <= n; q += 1) { const x = o[0] + ((p[0] - o[0]) * q) / n; const y = o[1] + ((p[1] - o[1]) * q) / n; out.push([x, lift(x, y)]); } });
       return out; });
