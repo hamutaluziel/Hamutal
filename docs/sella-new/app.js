@@ -1,8 +1,8 @@
 // Two screens. The first is a choice of places. The second is one place, and nothing on it is about any other.
-import { PLACES, placeById, CAMS } from './places.js?v=29';
-import { loadWeather, SKY, tempNow } from './weather.js?v=29';
-import { createMap } from './map.js?v=29';
-import { createViewer, newest, romeToday } from './viewer.js?v=29';
+import { PLACES, placeById, CAMS } from './places.js?v=30';
+import { loadWeather, SKY, SKI_HOURS, tempNow } from './weather.js?v=30';
+import { createMap } from './map.js?v=30';
+import { createViewer, newest, romeToday } from './viewer.js?v=30';
 
 const $ = (s) => document.querySelector(s);
 const make = (tag, props = {}, ...kids) => { const el = Object.assign(document.createElement(tag), props); el.append(...kids); return el; };
@@ -71,6 +71,64 @@ function drawMap() {
   paintMap((id) => { const t = Math.round(tempNow(wx.places[id])); return { text: deg(t), frost: t < 0, label: `${placeById[id].name}, ${t} degrees` }; });
   $('#map-time').textContent = `Temperatures at ${clockOf(Date.now())}`;
 }
+
+// ---------- Where it is clear, hour by hour ----------
+const VIEW = ['seceda', 'dantercepies', 'passosella', 'belvedere', 'portavescovo', 'boe', 'alpedisiusi'];
+const SEE = ['Clear', 'Fair', 'Poor', 'In cloud'];
+const level = (m) => (m == null ? null : m >= 10000 ? 0 : m >= 4000 ? 1 : m >= 1000 ? 2 : 3);
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+let viewDay = null;
+function drawView() {
+  const hourNow = +clockOf(Date.now()).slice(0, 2);
+  const [today, tomorrow] = [romeToday(), romeToday(1)];
+  const day = viewDay && viewDay >= today ? viewDay : hourNow >= SKI_HOURS.at(-1) ? tomorrow : today;
+  const late = (i) => day === today && SKI_HOURS[i] < hourNow;
+  const rows = VIEW.map((id) => {
+    const hours = wx.places[id].ski?.[day] || [];
+    const left = hours.filter((_, i) => !late(i));
+    const seen = left.filter((h) => h.see != null);
+    return { id, hours, sun: left.reduce((n, h) => n + h.sun, 0), see: seen.length ? seen.reduce((n, h) => n + level(h.see), 0) / seen.length : 9 };
+  }).filter((r) => r.hours.length).sort((a, b) => Math.round(b.sun) - Math.round(a.sun) || a.see - b.see);
+  $('.view').hidden = !rows.length;
+  if (!rows.length) return;
+  const when = day === today ? (hourNow > SKI_HOURS[0] ? 'for the rest of today' : 'today') : 'tomorrow';
+  const [top] = rows; const n = Math.round(top.sun); const least = Math.round(rows.at(-1).sun);
+  $('#view-say').textContent = n >= 1
+    ? (least >= 1 && n - least <= 1 ? `Sun on every mountain ${when}, about ${plural(n, 'hour')}.` : `Most sun ${when}: ${placeById[top.id].name}, about ${plural(n, 'hour')}.`)
+    : top.see <= 1.5 ? `Hardly any sun ${when}. The best view is from ${placeById[top.id].name}.` : `Hardly any sun ${when}, and poor visibility on every mountain.`;
+  $('#view-day').replaceChildren(...[[today, 'Today'], [tomorrow, 'Tomorrow']].map(([d, t]) => { const b = make('button', { type: 'button', textContent: t }); b.setAttribute('aria-pressed', String(d === day)); b.addEventListener('click', () => { viewDay = d; drawView(); $(`#view-day button:nth-child(${d === today ? 1 : 2})`).focus({ preventScroll: true }); }); return b; }));
+  $('#view').replaceChildren(
+    make('thead', {}, make('tr', {}, make('th', { scope: 'col' }, make('span', { className: 'sr', textContent: 'Mountain' })), ...SKI_HOURS.map((h) => make('th', { scope: 'col', textContent: String(h) })))),
+    make('tbody', {}, ...rows.map((r) => make('tr', {}, make('th', { scope: 'row' }, make('a', { href: `#${r.id}`, textContent: placeById[r.id].name })),
+      ...r.hours.map((h, i) => { const l = level(h.see); const sunny = h.sun >= 0.5 && l !== 3; const text = `${l == null ? 'No data' : SEE[l]}${sunny ? ', sun' : ''}`;
+        return make('td', { className: `s${l ?? 'x'}${late(i) ? ' late' : ''}`, title: `${SKI_HOURS[i]}:00, ${text}` }, sunny ? make('i', { className: 'sun' }) : '', make('span', { className: 'sr', textContent: text })); })))));
+}
+
+// ---------- Ten days of temperature and sun ----------
+let tenDay = 0;
+function drawTen() {
+  const part = (high) => PLACES.filter((p) => p.high === high).map((p) => daysOf(p.id));
+  const [hi, lo] = [part(true), part(false)];
+  const avg = (list, i, k) => list.reduce((s, d) => s + d[i][k], 0) / list.length;
+  const days = hi[0].map((d, i) => ({ date: d.date, hi: [avg(hi, i, 'min'), avg(hi, i, 'max')], lo: [avg(lo, i, 'min'), avg(lo, i, 'max')], sun: d.sun == null ? 0 : avg(hi, i, 'sun'), light: d.light || 9 }));
+  tenDay = Math.min(tenDay, days.length - 1);
+  const top = Math.ceil((Math.max(...days.flatMap((d) => [...d.hi, ...d.lo])) + 0.5) / 5) * 5; const low = Math.floor((Math.min(...days.flatMap((d) => [...d.hi, ...d.lo])) - 0.5) / 5) * 5;
+  const y = (t) => ((top - t) / (top - low)) * 100;
+  const bar = (cls, [a, b]) => { const s = make('span', { className: cls }); s.style.top = `${y(b)}%`; s.style.height = `max(4px, ${y(a) - y(b)}%)`; return s; };
+  const lines = make('div', { className: 'grid-lines', ariaHidden: 'true' });
+  for (let t = low; t <= top; t += 5) if (t % 10 === 0 || top - low <= 15) { const l = make('span', { className: t === 0 ? 'zero' : '' }, make('b', { textContent: deg(t) })); l.style.top = `${y(t)}%`; lines.append(l); }
+  const words = (d) => { const n = d.sun < 0.5 ? 'no sun' : `${plural(Math.round(d.sun), 'hour')} of sun`; const D = d.date === romeToday() ? 'Today' : d.date === romeToday(1) ? 'Tomorrow' : say(d.date, { weekday: 'long' }); return `${D}: mountains ${deg(d.hi[0])} to ${deg(d.hi[1])}, villages ${deg(d.lo[0])} to ${deg(d.lo[1])}, ${n}.`; };
+  const cols = days.map((d, i) => {
+    const disc = make('i'); disc.style.setProperty('--f', Math.sqrt(Math.min(1, d.sun / d.light)));
+    const b = make('button', { type: 'button', className: 'day' }, make('span', { className: 'temps' }, bar('hi', d.hi), bar('lo', d.lo)), make('span', { className: 'disc' }, disc), make('span', { className: 'num', textContent: d.sun < 0.5 ? '–' : String(Math.round(d.sun)) }), make('span', { className: 'date' }, make('b', { textContent: say(d.date, { weekday: 'short' }).slice(0, 2) }), String(+d.date.slice(8))));
+    b.setAttribute('aria-label', words(d)); b.setAttribute('aria-pressed', String(i === tenDay));
+    const pick = () => { tenDay = i; cols.forEach((c, k) => c.setAttribute('aria-pressed', String(k === i))); $('#ten-say').textContent = words(d); };
+    b.addEventListener('click', pick); b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') pick(); });
+    return b;
+  });
+  $('#ten').replaceChildren(lines, ...cols);
+  $('#ten-say').textContent = words(days[tenDay]);
+}
 function pictures() {
   cards.filter((c) => c.cam).forEach(async (c) => {
     try { const n = await newest(c.cam, 'tile'); if (c.img.src !== n.src) c.img.src = n.src; } catch { c.img.style.opacity = 0; }
@@ -133,7 +191,7 @@ function route() {
   $('#name').focus({ preventScroll: true });
 }
 $('#back').addEventListener('click', (e) => { e.preventDefault(); if (fromHome) history.back(); else location.hash = ''; });
-$('#home').addEventListener('click', (e) => { if (e.target.closest('a')) fromHome = true; });
+$('#home').addEventListener('click', (e) => { if (e.target.closest('a[href^="#"]')) fromHome = true; });
 addEventListener('hashchange', () => { route(); if (!here) fromHome = false; });
 
 // ---------- Data and time ----------
@@ -143,7 +201,7 @@ async function weather(force) {
     $('#notice').hidden = !wx.stale;
     if (wx.stale) $('#notice span').textContent = `The weather is from ${clockOf(wx.at)}. A newer report did not arrive.`;
     document.body.classList.remove('no-weather');
-    drawHome(); drawMap(); drawPlace();
+    drawHome(); drawMap(); drawView(); drawTen(); drawPlace();
   } catch {
     if (wx) return;
     document.body.classList.add('no-weather');
@@ -165,7 +223,7 @@ setInterval(tick, 60e3);
 document.addEventListener('visibilitychange', tick);
 
 // Safari can hold on to an old page. When a newer one is out, load it.
-const VERSION = 29;
+const VERSION = 30;
 async function newer() {
   try {
     const v = +(await (await fetch(`version.txt?${Date.now()}`, { cache: 'no-store' })).text());

@@ -43,6 +43,17 @@ main { max-width: 1320px; margin-inline: auto; padding: calc(env(safe-area-inset
 
 .official { display: flex; flex-wrap: wrap; gap: 0 22px; padding: 4px var(--pad) 0; } .official a { line-height: 44px; font-weight: 700; }
 
+/* The two charts */
+.charts { display: grid; gap: 12px; } .charts > section { min-width: 0; } #home .charts h2 { margin: 40px 0 8px; } .lead { font-size: 1.0625rem; min-height: 2.8em; max-width: 44ch; } .no-weather .charts { display: none; }
+.key.plain { padding: 14px 0 0; } .key .s0, .s0 { background: #dbe5ea; } .key .s1, .s1 { background: #b4c3cc; } .key .s2, .s2 { background: #8597a3; } .key .s3, .s3 { background: #536674; } .key .hi { background: #3d586b; } .key .lo { background: #a8b7c0; } .key .sun, .view td .sun { border-radius: 50%; background: #f2d675; border: 1px solid #a58a2c; }
+.switch { display: flex; gap: 22px; } .switch button { min-height: 44px; color: var(--soft); } .switch [aria-pressed="true"] { color: var(--k); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: .35em; }
+#view { width: 100%; border-collapse: separate; border-spacing: 2px; table-layout: fixed; margin-left: -2px; } #view th { font-weight: 500; padding: 0; } #view thead th { color: var(--soft); font-size: .875rem; height: 24px; } #view th:first-child { width: 7.4rem; text-align: left; }
+#view tbody th a { display: block; line-height: 34px; font-size: 1rem; font-weight: 700; text-decoration: none; white-space: nowrap; } #view tbody th a:hover { text-decoration: underline; } #view td { height: 34px; padding: 0; text-align: center; vertical-align: middle; position: relative; } #view td .sun { display: inline-block; width: 14px; height: 14px; vertical-align: middle; } #view .late { opacity: .35; }
+.plot { position: relative; display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); margin: 14px 0 0 42px; } .day { display: grid; justify-items: center; font-size: .875rem; line-height: 1.25; } .day[aria-pressed="true"] { background: #dfe4e6; }
+.temps { position: relative; width: 100%; height: 190px; } .temps span { position: absolute; width: 9px; } .temps .hi { right: calc(50% + 1px); background: #3d586b; } .temps .lo { left: calc(50% + 1px); background: #a8b7c0; }
+.grid-lines { position: absolute; top: 0; left: 0; right: 0; height: 190px; pointer-events: none; } .grid-lines span { position: absolute; left: 0; right: 0; border-top: 1px solid var(--line); } .grid-lines .zero { border-top-color: var(--k); } .grid-lines b { position: absolute; right: calc(100% + 6px); top: -.65em; font-size: .875rem; line-height: 1.3; font-weight: 500; color: var(--soft); }
+.disc { width: 24px; height: 24px; margin-top: 14px; border: 1px solid #b9b08a; border-radius: 50%; display: grid; place-items: center; } .disc i { width: 100%; height: 100%; border-radius: 50%; background: #f2d675; transform: scale(var(--f)); } .num { margin-top: 4px; } .date { display: grid; justify-items: center; padding: 8px 0; color: var(--soft); } .date b { color: var(--k); }
+
 /* One place */
 #place nav { margin: -14px 0 14px -6px; } #back { display: inline-flex; align-items: center; gap: 4px; min-height: 48px; padding-right: 12px; text-decoration: none; } #back:hover { text-decoration: underline; }
 #where { margin-top: 8px; color: var(--soft); font-size: 1.125rem; }
@@ -75,6 +86,7 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 10p
 footer { max-width: 1320px; margin: 64px auto 0; padding: 20px var(--pad) calc(env(safe-area-inset-bottom) + 40px); color: var(--soft); font-size: .9375rem; display: grid; gap: 8px; }
 
 @media (min-width: 900px) {
+  .charts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 56px; } .temps, .grid-lines { height: 232px; } .temps span { width: 14px; }
   .area { margin-inline: 0; max-width: calc(82svh * 1.27); } .key, .official { padding-inline: 0; } .key b { flex-basis: auto; } .spot { font-size: .875rem; }
   .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 40px 24px; } .list { columns: 2; column-gap: 56px; } .list li { break-inside: avoid; } .list li:last-child { border-bottom: 0; }
   #place:not([hidden]) { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 0 56px; } #place nav, #place header { grid-column: 1 / -1; }
