@@ -1,5 +1,5 @@
 // Paints the ski map: real heights, seen from the south with the mountains standing up. Runs beside the page.
-// The heights, runs and lifts are real. The trees and rock are drawn by height and steepness.
+// The heights, runs and lifts are real. The trees, rock and roofs are drawn by height and steepness.
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const step = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const rnd = (i, j) => { const s = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return s - Math.floor(s); };
@@ -36,45 +36,61 @@ function clearings({ w, h, runs, lifts, towns, m }) {
 
 onmessage = async ({ data: a }) => {
   try {
-    const { w, h, top, outH, rise, m } = a; // top: room above the map in pixels. rise: pixels a metre lifts the ground
+    const { w, h, top, outH, rise, m, G } = a; // top: room above the map in pixels. rise: pixels a metre lifts the ground
     const e = await heights(a);
     const open = clearings(a);
-    const lift = (x, y) => { const i = clamp(Math.round(y), 0, h - 1) * w + clamp(Math.round(x), 0, w - 1); return top + y - (e[i] - 1200) * rise; };
+    const lift = (x, y) => { const i = clamp(Math.round(y), 0, h - 1) * w + clamp(Math.round(x), 0, w - 1); return top + G[clamp(Math.round(y), 0, h - 1)] - (e[i] - 1200) * rise; };
     const S = 26 / m; // 1 at the coarse size, 2 at the fine one
 
-    const col = new Float32Array(w * h * 3);
-    const tree = new Uint8Array(w * h);
+    // Real shadows: the sun stands low in the west, and every ridge throws its shadow east.
+    const cast = new Float32Array(w * h); const drop = 0.42 * m;
+    for (let y = 0; y < h; y += 1) { let sh = -1; for (let x = 0; x < w; x += 1) { const i = y * w + x; sh = Math.max(sh - drop, e[i]); cast[i] = step(4, 70, sh - e[i]); } }
+    // How high the ground stands over what is around it: hollows go darker, crests lighter.
+    const R = Math.round(420 / m); const wide = new Float32Array(w * h); const tmp = new Float32Array(w * h);
+    for (let y = 0; y < h; y += 1) { let q = 0; for (let x = -R; x < w; x += 1) { q += e[y * w + Math.min(w - 1, x + R)] - (x - R - 1 >= -R ? e[y * w + Math.max(0, x - R - 1)] : 0); if (x >= 0) tmp[y * w + x] = q / Math.min(2 * R + 1, x + R + R + 1); } }
+    for (let x = 0; x < w; x += 1) { const P = new Float64Array(h + 1); for (let y = 0; y < h; y += 1) P[y + 1] = P[y] + tmp[y * w + x]; for (let y = 0; y < h; y += 1) { const p = Math.max(0, y - R); const q = Math.min(h, y + R + 1); wide[y * w + x] = (P[q] - P[p]) / (q - p); } }
+
+    const col = new Float32Array(w * h * 3); const tree = new Uint8Array(w * h);
+    const air = (y) => step(0.5, 0.02, y / h) * 0.5;
     for (let y = 0; y < h; y += 1) for (let x = 0; x < w; x += 1) {
       const i = y * w + x; const z = e[i];
       const gx = (e[y * w + Math.min(w - 1, x + 1)] - e[y * w + Math.max(0, x - 1)]) / (2 * m);
       const gy = (e[Math.min(h - 1, y + 1) * w + x] - e[Math.max(0, y - 1) * w + x]) / (2 * m);
       const slope = Math.hypot(gx, gy);
-      const lit = clamp((gx * 0.72 * 1.35 - gy * 0.3 * 1.35 + 0.62) / Math.hypot(gx * 1.35, gy * 1.35, 1), 0, 1); // sun low in the west
       const u = x / S; const v = y / S;
-      const grain = noise(u / 2.2, v / 2.2);
-      const t = step(0.1, 0.78, lit + (grain - 0.5) * 0.06);
-      let r = 112 + (255 - 112) * t; let g = 150 + (254 - 150) * t; let b = 205 + (250 - 205) * t; // blue shade to white snow
-      // bare rock where it is too steep for snow to lie
-      const rock = step(0.85, 1.35, slope + (noise(u / 3, z / 28) - 0.5) * 0.7) * step(1750, 2050, z);
+      const fine = noise(u / 1.3, v / 1.3); const grain = noise(u / 3, v / 3);
+      const stand = clamp((z - wide[i]) / 260, -1, 1);
+      let lit = clamp((gx * 0.95 - gy * 0.42 + 0.6) / Math.hypot(gx * 1.3, gy * 1.3, 1), 0, 1);
+      lit = clamp(lit * (1 - 0.62 * cast[i]) + stand * 0.13 + (grain - 0.5) * 0.08 + (fine - 0.5) * 0.06, 0, 1);
+      const t = step(0.08, 0.72, lit);
+      // snow: slate violet in the shade, a little warm in the sun
+      let r = 104 + 148 * t; let g = 122 + 128 * t; let b = 158 + 87 * t;
+      // dolomite: rust and rose in the sun, plum in the shade, with ledges that hold snow
+      const streak = noise(u / 1.5, z / 90); const bed = noise(u / 22, z / 24);
+      const rock = step(0.72, 1.12, slope + (streak - 0.5) * 0.5 + (bed - 0.5) * 0.45) * step(1720, 1980, z);
       if (rock > 0) {
-        const bed = 0.86 + 0.28 * noise(u / 14, z / 16); const q = (0.42 + 0.68 * t) * bed;
-        r += (212 * q - r) * rock * 0.88; g += (192 * q - g) * rock * 0.88; b += ((172 + 34 * (1 - t)) * q - b) * rock * 0.88;
+        const q = 0.78 + 0.34 * streak + 0.2 * (bed - 0.5); const k = rock * 0.94;
+        r += ((74 + 122 * t) * q - r) * k; g += ((56 + 82 * t) * q - g) * k; b += ((68 + 42 * t) * q - b) * k;
       }
-      const clump = noise(u / 9, v / 9) * 0.6 + noise(u / 3.5, v / 3.5) * 0.4;
-      const wood = (1 - step(1880, 2120, z + (clump - 0.5) * 260)) * step(0.1, 0.24, slope + (clump - 0.5) * 0.22) * (1 - step(0.95, 1.25, slope)) * (1 - open[i] / 255);
+      const clump = noise(u / 11, v / 11) * 0.55 + noise(u / 4, v / 4) * 0.45;
+      const wood = (1 - step(1860, 2090, z + (clump - 0.5) * 300)) * step(0.12, 0.28, slope + (clump - 0.5) * 0.3) * (1 - step(0.95, 1.3, slope)) * (1 - open[i] / 255);
       tree[i] = wood * 255;
-      const under = wood * 0.42; r += (96 - r) * under; g += (128 - g) * under; b += (142 - b) * under;
-      const far = step(0.45, 0, y / h) * 0.24; r += (203 - r) * far; g += (225 - g) * far; b += (246 - b) * far; // air
+      const under = wood * 0.45; r += (88 - r) * under; g += (104 - g) * under; b += (126 - b) * under;
+      const far = air(y); r += (168 - r) * far; g += (194 - g) * far; b += (218 - b) * far;
       col[i * 3] = r; col[i * 3 + 1] = g; col[i * 3 + 2] = b;
     }
 
     const px = new Uint8ClampedArray(w * outH * 4);
-    for (let y = 0; y < outH; y += 1) { const s = clamp(y / (top * 1.3), 0, 1); for (let x = 0; x < w; x += 1) { const i = (y * w + x) * 4; px[i] = 122 + 98 * s; px[i + 1] = 182 + 54 * s; px[i + 2] = 232 + 19 * s; px[i + 3] = 255; } }
+    // A winter sky: deep blue above, pale at the horizon, with a thin veil of cloud.
+    const line = top * 0.78;
+    for (let y = 0; y < outH; y += 1) { const q = clamp(y / line, 0, 1); const k = q * q * (0.55 + 0.45 * q); for (let x = 0; x < w; x += 1) {
+      const i = (y * w + x) * 4; const veil = step(0.52, 0.95, noise(x / S / 130 + 3, y / S / 13) * 0.6 + noise(x / S / 42, y / S / 7) * 0.4) * step(0.15, 0.6, q) * 0.5;
+      const c = [8 + 170 * k, 58 + 150 * k, 112 + 116 * k]; for (let n = 0; n < 3; n += 1) px[i + n] = c[n] + ([232, 239, 245][n] - c[n]) * veil + (rnd(x, y) - 0.5) * 2; px[i + 3] = 255; } }
     const seen = new Uint8Array(w * h);
     for (let x = 0; x < w; x += 1) {
       let best = Infinity; let last = -1;
       for (let y = h - 1; y >= 0; y -= 1) {
-        const i = y * w + x; const oy = top + y - (e[i] - 1200) * rise;
+        const i = y * w + x; const oy = top + G[y] - (e[i] - 1200) * rise;
         if (oy >= best) { last = i; continue; }
         seen[i] = 1;
         const from = Math.max(0, Math.ceil(oy)); const to = Math.min(outH, best === Infinity ? outH : Math.ceil(best)); const span = Math.max(1, best - oy);
@@ -87,13 +103,23 @@ onmessage = async ({ data: a }) => {
     }
 
     // Small firs, back to front, each with a lit side and a shaded side.
-    const gap = S > 1.5 ? 3 : 2; const tall = S > 1.5 ? 9 : 5;
+    const big = S > 1.5; const gap = 2; const tall = big ? 7 : 4;
     const dot = (x, y, r, g, b, f) => { if (x < 0 || y < 0 || x >= w || y >= outH) return; const o = (y * w + x) * 4; px[o] += (r - px[o]) * f; px[o + 1] += (g - px[o + 1]) * f; px[o + 2] += (b - px[o + 2]) * f; };
+    const towns = a.towns.map(([x, y]) => ({ x, y, r: 560 / m }));
     for (let j = 0; j < h; j += gap) for (let i = 0; i < w; i += gap) {
       const x = clamp(Math.floor(i + rnd(i, j) * gap), 0, w - 1); const y = clamp(Math.floor(j + rnd(j, i) * gap), 0, h - 1); const at = y * w + x;
-      if (!seen[at] || tree[at] / 255 < 0.22 + rnd(i + 7, j + 3) * 0.62) continue;
-      const oy = Math.round(lift(x, y)); const H = tall - 1 + Math.floor(rnd(x, y) * 3); const v = 0.85 + rnd(y, x) * 0.3; const far = step(0.45, 0, y / h) * 0.3;
-      for (let q = 0; q < H; q += 1) { const half = (q / H) * (H * 0.3); for (let s = -Math.ceil(half); s <= Math.ceil(half); s += 1) { const f = clamp(half + 0.55 - Math.abs(s), 0, 1) * 0.92; if (!f) continue; const l = s < 0; const c = l ? [84, 122, 122] : [38, 66, 80]; dot(x + s, oy - H + 1 + q, (c[0] * v) + (190 - c[0] * v) * far, c[1] * v + (212 - c[1] * v) * far, c[2] * v + (232 - c[2] * v) * far, f); } }
+      if (!seen[at]) continue;
+      const oy = Math.round(lift(x, y)); const far = air(y);
+      const near = towns.find((q) => Math.hypot(q.x - x, q.y - y) < q.r);
+      if (near) { // a few roofs where the valley floor is flat
+        const d = Math.hypot(near.x - x, near.y - y) / near.r; const flat = Math.abs(e[at] - e[Math.min(h - 1, y + 2) * w + x]) / (2 * m);
+        if (flat < 0.3 && rnd(x * 3, y * 5) < (1 - d) * (big ? 0.12 : 0.3)) { const n = big ? 3 : 2; for (let q = 0; q < n; q += 1) for (let s = 0; s < n; s += 1) { const c = q === 0 ? [236, 236, 236] : s < n - 1 ? [168, 122, 84] : [104, 74, 60]; dot(x + s, oy - n + q, ...c, 0.95); } continue; }
+      }
+      if (tree[at] / 255 < 0.2 + rnd(i + 7, j + 3) * (big ? 1.0 : 0.75)) continue;
+      const H = tall - 1 + Math.floor(rnd(x, y) * 3); const sun = 1 - cast[at] * 0.35; const v = (0.82 + rnd(y, x) * 0.36) * sun;
+      for (let q = 0; q < H; q += 1) { const half = (q / H) * H * 0.27; for (let s = -Math.ceil(half); s <= Math.ceil(half); s += 1) {
+        const f = clamp(half + 0.5 - Math.abs(s), 0, 1) * 0.9; if (!f) continue; const c = s < 0 ? [112, 128, 138] : [44, 58, 76];
+        dot(x + s, oy - H + 1 + q, c[0] * v + (160 - c[0] * v) * far, c[1] * v + (184 - c[1] * v) * far, c[2] * v + (208 - c[2] * v) * far, f); } }
     }
 
     const lines = (list) => list.map((l) => { const out = [];

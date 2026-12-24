@@ -1,14 +1,14 @@
 // The ski map: the painted land, the runs and lifts on it, and the temperature of every place where it stands.
-import { PLACES } from './places.js?v=21';
-import { RUNS, LIFTS } from './runs.js?v=21';
+import { PLACES } from './places.js?v=22';
+import { RUNS, LIFTS } from './runs.js?v=22';
 
-const BOX = { w: 11.604, e: 11.966, n: 46.642, s: 46.428 };
-const RISE = 1.25; // how far the mountains stand up
+const BOX = { w: 11.604, e: 11.966, n: 46.706, s: 46.428 };
+const RISE = 1.4; // how far the mountains stand up
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const MAX = 6;
 const FIRST = ['selva', 'corvara', 'canazei', 'arabba', 'ortisei', 'seceda', 'alpedisiusi', 'passosella', 'badia', 'portavescovo', 'cristina', 'sancassiano', 'pordoi', 'lavilla', 'boe', 'colfosco', 'campitello', 'campolongo'];
 const PEAKS = [['Sassolungo', 46.5247, 11.7336], ['Sella', 46.5089, 11.8281], ['Odle', 46.6094, 11.7664], ['Sassongher', 46.5726, 11.8603], ['Marmolada', 46.4347, 11.8506]];
-const INK = { easy: '#1f7ae0', medium: '#e5322d', hard: '#15181b' };
+const INK = { easy: '#0f6fb5', medium: '#c4182b', hard: '#14181d' };
 
 // The same frame at any fineness: z 12 is about 26 m to a pixel, z 13 about 13 m.
 function frame(z) {
@@ -16,9 +16,12 @@ function frame(z) {
   const mx = (lon) => ((lon + 180) / 360) * N;
   const my = (lat) => { const r = (lat * Math.PI) / 180; return ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * N; };
   const x0 = Math.floor(mx(BOX.w)); const y0 = Math.floor(my(BOX.n));
-  const m = (40075017 * Math.cos((46.54 * Math.PI) / 180)) / N; const rise = RISE / m; const top = Math.round(1750 * rise);
+  const m = (40075017 * Math.cos((46.54 * Math.PI) / 180)) / N; const rise = RISE / m; const top = Math.round(2750 * rise);
   const w = Math.floor(mx(BOX.e)) - x0; const h = Math.floor(my(BOX.s)) - y0;
-  return { z, x0, y0, w, h, m, rise, top, outH: h + top - Math.round(2050 * rise), at: ([lon, lat]) => [mx(lon) - x0, my(lat) - y0] };
+  // As on a painted ski map, the near ground is seen from above and the far ranges close up towards the horizon.
+  const G = new Float32Array(h + 1);
+  for (let y = 0; y < h; y += 1) { const t = clamp(y / h / 0.62, 0, 1); G[y + 1] = G[y] + 0.3 + 0.7 * t * t * (3 - 2 * t); }
+  return { z, x0, y0, w, h, m, rise, top, G, outH: Math.round(G[h] + top - 2250 * rise), at: ([lon, lat]) => [mx(lon) - x0, my(lat) - y0] };
 }
 const F = frame(12);
 
@@ -30,7 +33,7 @@ export function createMap(root, { onPick, onLeft }) {
   const btn = (c) => root.querySelector(`button.${c}`);
   root.style.aspectRatio = `${F.w} / ${F.outH}`;
 
-  const flat = (at, elev) => { const [x, y] = F.at(at); return { u: x / F.w, v: (F.top + y - (elev - 1200) * F.rise) / F.outH }; };
+  const flat = (at, elev) => { const [x, y] = F.at(at); return { u: x / F.w, v: (F.top + F.G[clamp(Math.round(y), 0, F.h)] - (elev - 1200) * F.rise) / F.outH }; };
   const marks = PLACES.map((p) => {
     const a = el('a', 'temp'); a.href = `#${p.id}`; a.draggable = false;
     const name = el('span', 'spot', p.name); name.setAttribute('aria-hidden', 'true');
@@ -47,7 +50,7 @@ export function createMap(root, { onPick, onLeft }) {
     const before = done; done = z;
     const f = frame(z); const all = (l) => l.map((r) => r.map(f.at));
     const groups = Object.values(RUNS).map(all); const { at, ...plain } = f;
-    const job = new Worker(new URL('./paint.js?v=21', import.meta.url));
+    const job = new Worker(new URL('./paint.js?v=22', import.meta.url));
     job.onerror = () => { done = before; };
     job.onmessage = ({ data }) => {
       job.terminate();
