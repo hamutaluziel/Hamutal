@@ -64,6 +64,8 @@ export const CAMS = [
   flat('burz', 'arabba', 'Arabba, Monte Burz', fer('35/6372'), AR),
   flat('padon', 'arabba', 'Arabba, Passo Padon', fer('35/6374'), AR),
   round('vescovo360', 'portavescovo', 'Porta Vescovo', 1065, 'https://portavescovo.panomax.com'),
+  round('rossi360', 'belvedere', 'Belvedere, Col dei Rossi', 1343, FA + '/canazei-belvedere-col-rodella-passo-pordoi/webcam-canazei-belvedere-col-dei-rossi-1', 0.68),
+  round('bece360', 'pordoi', 'Passo Pordoi, Sass Becè', 1293, FA + '/canazei-belvedere-col-rodella-passo-pordoi/webcam-canazei-passo-pordoi-sass-bece-refuge', 0.42),
   flat('pordoi', 'pordoi', 'Passo Pordoi', fer('35/6416'), FA),
   round('seceda360', 'seceda', 'Seceda', 1044, VG + 'seceda-panocam/', 0.77),
   flat('seceda', 'seceda', 'Seceda, the Odle peaks', fer('37/6344'), VG + 'seceda-live/'),
@@ -88,6 +90,21 @@ export const CAMS = [
   flat('lacrusc', 'badia', 'Badia, La Crusc', fer('35/6326'), AB),
 ];
 export const camById = Object.fromEntries(CAMS.map((c) => [c.id, c]));
+
+// Places with no camera that may be shown here borrow the nearest one: [camera, where to look].
+export const NEAR = {
+  campitello: [['rodella', 0.33], ['rossi360', 0.47]],
+  canazei: [['rossi360', 0.47]],
+  selva: [['ciampinoi360', 0.5], ['danter360', 0.5]],
+  passogardena: [['danter360', 0.5]],
+  campolongo: [['boe', 0.5]],
+};
+// The place's own camera, where it can be watched only on another site.
+export const OWN_SITE = {
+  campitello: 'https://www.skylinewebcams.com/en/webcam/italia/trentino-alto-adige/trento/campitello-di-fassa.html',
+  campolongo: 'https://www.skylinewebcams.com/en/webcam/italia/veneto/belluno/passo-campolongo.html',
+  passogardena: 'https://www.ras.bz.it/it/webcam/detail/passo-gardena/',
+};
 
 // Cameras that can only be watched on their own site.
 export const ELSEWHERE = [

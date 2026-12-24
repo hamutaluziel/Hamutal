@@ -1,8 +1,8 @@
 // Two screens. The first is a choice of places. The second is one place, and nothing on it is about any other.
-import { PLACES, placeById, CAMS } from './places.js?v=31';
-import { loadWeather, SKY, tempNow, hourAt } from './weather.js?v=31';
-import { createMap } from './map.js?v=31';
-import { createViewer, newest, romeToday } from './viewer.js?v=31';
+import { PLACES, placeById, CAMS, camById, NEAR, OWN_SITE } from './places.js?v=32';
+import { loadWeather, SKY, tempNow, hourAt } from './weather.js?v=32';
+import { createMap } from './map.js?v=32';
+import { createViewer, newest, romeToday } from './viewer.js?v=32';
 
 const $ = (s) => document.querySelector(s);
 const make = (tag, props = {}, ...kids) => { const el = Object.assign(document.createElement(tag), props); el.append(...kids); return el; };
@@ -154,11 +154,16 @@ function route() {
   document.title = `${p.name}, Sella Ronda`;
   $('#name').textContent = p.name;
   $('#where').textContent = `${metres(p.elev)}, ${p.valley}`;
-  const cams = camsOf(id);
+  const own = camsOf(id);
+  const cams = own.length ? own : (NEAR[id] || []).map(([c, look]) => ({ ...camById[c], look }));
+  const from = [...new Set(cams.map((c) => placeById[c.place].name))];
+  $('#borrowed').hidden = own.length > 0;
+  $('#borrowed').replaceChildren(own.length ? '' : `${p.name} has no camera we can show here. ${from.length > 1 ? 'These are the nearest ones' : `This is the nearest one, at ${from[0]}`}.`,
+    ...(OWN_SITE[id] && !own.length ? [' ', make('a', { href: OWN_SITE[id], target: '_blank', rel: 'noopener', textContent: `Watch the camera in ${p.name}` })] : []));
   $('#cam').hidden = !cams.length;
   $('#tabs').hidden = cams.length < 2;
   $('#tabs').replaceChildren(...cams.map((c, i) => {
-    const b = make('button', { type: 'button', textContent: `Camera ${i + 1}` });
+    const b = make('button', { type: 'button', textContent: own.length ? `Camera ${i + 1}` : placeById[c.place].name });
     b.dataset.cam = c.id; b.title = c.title;
     b.addEventListener('click', () => showCam(c));
     return b;
@@ -201,7 +206,7 @@ setInterval(tick, 60e3);
 document.addEventListener('visibilitychange', tick);
 
 // Safari can hold on to an old page. When a newer one is out, load it.
-const VERSION = 31;
+const VERSION = 32;
 async function newer() {
   try {
     const v = +(await (await fetch(`version.txt?${Date.now()}`, { cache: 'no-store' })).text());
