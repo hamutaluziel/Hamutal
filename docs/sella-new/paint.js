@@ -72,7 +72,7 @@ onmessage = async ({ data: a }) => {
       const rock = step(0.7, 1.15, slope + (streak - 0.5) * 0.4 + (bed - 0.5) * 0.3) * step(1750, 2000, z);
       if (rock > 0) {
         const q = 0.8 + 0.3 * streak + 0.18 * (bed - 0.5); const k = rock * 0.96;
-        r += ((104 + 118 * t) * q - r) * k; g += ((66 + 78 * t) * q - g) * k; b += ((74 + 36 * t) * q - b) * k;
+        r += ((98 + 104 * t) * q - r) * k; g += ((74 + 80 * t) * q - g) * k; b += ((90 + 50 * t) * q - b) * k;
       }
       const clump = noise(u / 14, v / 14) * 0.6 + noise(u / 5, v / 5) * 0.4;
       const wood = (1 - step(1800, 2060, z + (clump - 0.5) * 340)) * step(0.14, 0.32, slope + (clump - 0.5) * 0.45) * (1 - step(0.95, 1.3, slope)) * (1 - open[i] / 255);

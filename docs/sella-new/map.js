@@ -1,6 +1,6 @@
 // The ski map: the painted land, the runs and lifts on it, and the temperature of every place where it stands.
-import { PLACES } from './places.js?v=25';
-import { RUNS, LIFTS } from './runs.js?v=25';
+import { PLACES } from './places.js?v=26';
+import { RUNS, LIFTS } from './runs.js?v=26';
 
 const BOX = { w: 11.55, e: 12.0, n: 46.641, s: 46.43 };
 const RISE = 1.9; // how far the mountains stand up
@@ -52,7 +52,7 @@ export function createMap(root, { onPick, onLeft }) {
     const before = done; done = z;
     const f = frame(z); const all = (l) => l.map((r) => r.map(f.at));
     const groups = Object.values(RUNS).map(all); const { at, ...plain } = f;
-    const job = new Worker(new URL('./paint.js?v=25', import.meta.url));
+    const job = new Worker(new URL('./paint.js?v=26', import.meta.url));
     job.onerror = () => { done = before; };
     job.onmessage = ({ data }) => {
       job.terminate();

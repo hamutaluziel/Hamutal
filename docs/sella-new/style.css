@@ -1,5 +1,5 @@
 /* Sella Ronda. White, one typeface, square pictures. Color means new snow and nothing else. */
-:root { --c: #0b4f94; --k: #0b3a6b; --soft: #64788d; --line: #d5dde4; --paper: #fbfaf7; --sky: #0b4f94; --rock: #b85c3e; --pad: clamp(18px, 4vw, 56px); color-scheme: light; }
+:root { --c: #0b4f94; --k: #0b3a6b; --soft: #64788d; --line: #d5dde4; --paper: #fbfaf7; --sky: #0b4f94; --rock: #96534a; --pad: clamp(18px, 4vw, 56px); color-scheme: light; }
 *, *::before, *::after { box-sizing: border-box; border-radius: 0; }
 html { -webkit-text-size-adjust: 100%; } html.locked, html.locked body { overflow: hidden; }
 body { margin: 0; background: var(--paper); color: var(--k); font: 500 17px/1.4 "Inter Tight", "Inter Display", Inter, "Helvetica Neue", Helvetica, Arial, sans-serif; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
