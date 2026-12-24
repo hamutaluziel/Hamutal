@@ -1,8 +1,8 @@
 // Snow and weather from Open-Meteo, for all places in one request.
 // The last good answer is kept on the device, so a failed request never empties the page.
-import { PLACES } from './places.js?v=23';
+import { PLACES } from './places.js?v=24';
 
-const KEY = 'sella.weather.v6';
+const KEY = 'sella.weather.v7';
 const FRESH = 25 * 60e3;
 const URL_ = 'https://api.open-meteo.com/v1/forecast'
   + `?latitude=${PLACES.map((p) => p.lat)}&longitude=${PLACES.map((p) => p.lon)}&elevation=${PLACES.map((p) => p.elev)}`
@@ -46,7 +46,7 @@ function shape(raw) {
     const snowing = isSnow(loc.current.weather_code) || loc.current.snowfall > 0;
     let until = null;
     if (snowing) for (let k = at + 1; k < h.length; k += 1) if (!(fall[k] > 0)) { until = h[k - 1]; break; }
-    if (until && until <= now) until = null;
+    if (until && until <= now) until = h[at + 1]; // it stops within this hour
     out[PLACES[i].id] = {
       temp: loc.current.temperature_2m,
       quarters: loc.minutely_15 && { from: Date.parse(`${loc.minutely_15.time[0]}Z`) - loc.utc_offset_seconds * 1000, t: loc.minutely_15.temperature_2m },
