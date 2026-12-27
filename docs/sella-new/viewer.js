@@ -136,6 +136,17 @@ export function createViewer(root, { onFull }) {
     });
   }
 
+  // How old the newest picture is, in words. A frame's ms is the clock in Rome, read as if it were UTC.
+  const fresh = document.querySelector('#fresh');
+  function tellFresh() {
+    if (!fresh || !cam) return;
+    const f = list.at(-1);
+    if (!f) { fresh.textContent = 'Live camera. It does not say when the picture was taken.'; return; }
+    const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Rome', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }).formatToParts(new Date()).map((q) => [q.type, +q.value]));
+    const min = Math.max(0, Math.round((Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute) - f.ms) / 60e3));
+    fresh.textContent = `Live camera. The newest picture is ${min < 90 ? `${min} minute${min === 1 ? '' : 's'}` : `${Math.round(min / 60)} hours`} old.`;
+  }
+  setInterval(tellFresh, 60e3);
   let settle;
   async function showFrame(i, sharp = true) {
     const f = list[i];
@@ -185,6 +196,7 @@ export function createViewer(root, { onFull }) {
     timeOut.textContent = 'Newest picture';
     live.hidden = true;
     status.textContent = '';
+    if (fresh) fresh.textContent = '';
     stage.classList.add('waiting');
     stage.setAttribute('aria-label', `Live picture from ${cam.title}. Use the arrow keys to look around.`);
 
@@ -193,6 +205,7 @@ export function createViewer(root, { onFull }) {
         const l = await frames(cam);
         if (mine !== turn) return;
         adopt(l);
+        tellFresh();
         const want = ms ? l.findIndex((q) => q.ms === ms) : -1;
         if (want >= 0) { range.value = want; tellTime(); }
         const f = l[+range.value];
@@ -200,10 +213,13 @@ export function createViewer(root, { onFull }) {
         if (mine !== turn) return;
         put(quick, true);
         const sharp = await loadImg(frameUrl(cam, f, 'default'));
-        if (mine === turn) put(sharp, false);
+        if (mine !== turn) return;
+        put(sharp, false);
+        // Show at once that this is a camera: the last 24 hours run by, up to the newest picture.
+        if (!ms && l.length > 20 && !calm.matches && !document.hidden) run();
       } else {
         const img = await loadImg(`${cam.src}?t=${bucket()}`);
-        if (mine === turn) put(img, true);
+        if (mine === turn) { put(img, true); tellFresh(); }
       }
     } catch {
       if (mine !== turn || !stage.classList.contains('waiting')) return;
@@ -234,7 +250,7 @@ export function createViewer(root, { onFull }) {
         if (mine === turn) { put(img, true); adopt(l); }
       } else {
         const img = await loadImg(`${cam.src}?t=${bucket()}`);
-        if (mine === turn) put(img, true);
+        if (mine === turn) { put(img, true); tellFresh(); }
       }
     } catch { /* keep the picture we have */ }
   }
