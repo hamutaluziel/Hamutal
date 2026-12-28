@@ -118,6 +118,37 @@ def push(topic, server, title, message, tags, click=None, actions=None, priority
     return None
 
 
+def github_issue(title, body):
+    """Open an issue in this repository. GitHub emails it to the owner, and pushes it
+    through the GitHub app if that is installed. Needs no secret: the workflow token does it."""
+    token, repo = os.environ.get('GITHUB_TOKEN'), os.environ.get('GITHUB_REPOSITORY')
+    if not token or not repo:
+        return 'no token'
+    req = urllib.request.Request(f'https://api.github.com/repos/{repo}/issues',
+                                 data=json.dumps({'title': title, 'body': body}).encode('utf-8'),
+                                 headers={'Authorization': f'Bearer {token}', 'Accept': 'application/vnd.github+json',
+                                          'Content-Type': 'application/json', 'User-Agent': 'sella-snow-alert'})
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(req, timeout=20) as r:
+                return json.loads(r.read()).get('number')
+        except Exception as e:  # noqa: BLE001
+            print('issue failed:', e)
+            time.sleep(5 * (attempt + 1))
+    return None
+
+
+def notify(topic, server, title, message, tags, click=None, actions=None, priority=4):
+    owner = os.environ.get('GITHUB_REPOSITORY_OWNER', '')
+    links = [click] if click else []
+    links += [f"[{a['label']}]({a['url']})" for a in (actions or [])]
+    body = message.replace('\n', '  \n') + ('\n\n' + '\n'.join(f'- {l}' if l.startswith('[') else l for l in links) if links else '')
+    if owner:
+        body += f'\n\n@{owner}'
+    return {'email': github_issue(title, body),
+            'ntfy': push(topic, server, title, message, tags, click=click, actions=actions, priority=priority)}
+
+
 def deg(t):
     return '' if t is None else f'{round(t)}°'.replace('-', '−')
 
@@ -138,7 +169,7 @@ def main():
     now = int(time.time())
 
     if test:
-        state['last_test_push'] = {'at': now, 'status': push(
+        state['last_test_push'] = {'at': now, 'status': notify(
             topic, server, 'התראות השלג מחוברות',
             'מעכשיו תקבלי כאן הודעה ברגע שמתחיל לרדת שלג באחד המקומות באתר סלה רונדה.',
             ['snowflake', 'white_check_mark'], click=SITE, priority=3)}
@@ -151,14 +182,14 @@ def main():
         state['last_error'] = {'at': now, 'error': str(e)[:300]}
         print('weather failed:', e)
         if state['fails'] == FAILS_BEFORE_WARNING:
-            push(topic, server, 'בדיקת השלג לא מצליחה לקרוא נתונים',
+            notify(topic, server, 'בדיקת השלג לא מצליחה לקרוא נתונים',
                  'כבר חצי שעה שאין תשובה ממקור מזג האוויר, אז ייתכן שלא תגיע התראה. אודיע כשזה חוזר לעבוד.',
                  ['warning'], click=SITE, priority=3)
         save(path, state)
         return
 
     if state.get('fails', 0) >= FAILS_BEFORE_WARNING:
-        push(topic, server, 'בדיקת השלג חזרה לעבוד', 'הנתונים מתקבלים שוב וההתראות פעילות.',
+        notify(topic, server, 'בדיקת השלג חזרה לעבוד', 'הנתונים מתקבלים שוב וההתראות פעילות.',
              ['white_check_mark'], click=SITE, priority=2)
     state['fails'] = 0
 
@@ -181,7 +212,7 @@ def main():
         if len(snowing_now) > len(started):
             lines.append(f'יורד שלג עכשיו ב-{len(snowing_now)} מקומות באתר.')
         actions = [{'action': 'view', 'label': name, 'url': SITE + '#' + pid} for pid, name, _e, _c in started[:3]]
-        status = push(topic, server, title, '\n'.join(lines), ['snowflake'],
+        status = notify(topic, server, title, '\n'.join(lines), ['snowflake'],
                       click=SITE + '#' + started[0][0], actions=actions)
         state['last_alert'] = {'at': now, 'places': [s[0] for s in started], 'status': status}
 

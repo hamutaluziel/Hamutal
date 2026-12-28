@@ -1,5 +1,6 @@
 # Checks every place on the Sella Ronda site for snow every 5 minutes, around the clock,
-# and sends a push to the phone through ntfy when snow starts somewhere.
+# and opens an issue (GitHub emails it to the owner) when snow starts somewhere,
+# plus an ntfy push if the NTFY_TOPIC secret is set.
 # Each scheduled run checks for about 24 minutes; a new run starts every 15 minutes and
 # waits for the one before it, so a late GitHub schedule doesn't leave a gap.
 name: Snow alert
@@ -21,6 +22,7 @@ on:
 
 permissions:
   contents: write
+  issues: write
 
 concurrency:
   group: snow-alert
