@@ -30,6 +30,7 @@ concurrency:
 
 env:
   NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+  GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
   STATE_BRANCH: snow-alert-state
 
 jobs:
