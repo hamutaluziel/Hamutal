@@ -1,0 +1,65 @@
+# Checks every place on the Sella Ronda site for snow every 5 minutes, around the clock,
+# and sends a push to the phone through ntfy when snow starts somewhere.
+# Each scheduled run checks for about 24 minutes; a new run starts every 15 minutes and
+# waits for the one before it, so a late GitHub schedule doesn't leave a gap.
+name: Snow alert
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+    inputs:
+      test:
+        description: 'Send a test notification'
+        type: boolean
+        default: true
+  push:
+    branches: [main]
+    paths:
+      - 'snow-alert/**'
+      - '.github/workflows/snow-alert.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: snow-alert
+  cancel-in-progress: false
+
+env:
+  NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+  STATE_BRANCH: snow-alert-state
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Get the saved state
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          mkdir -p state
+          if git fetch -q --depth=1 origin "$STATE_BRANCH"; then
+            git show FETCH_HEAD:state.json > state/state.json || true
+          fi
+
+      - name: Check for snow
+        run: |
+          save() {
+            blob=$(git hash-object -w state/state.json)
+            tree=$(printf '100644 blob %s\tstate.json\n' "$blob" | git mktree)
+            commit=$(git commit-tree "$tree" -m 'Snow alert state')
+            git push -q -f origin "$commit:refs/heads/$STATE_BRANCH" || echo 'could not save the state'
+          }
+          test_flag=''
+          if [ "${{ github.event_name }}" = push ] || [ "${{ inputs.test }}" = true ]; then test_flag='--test'; fi
+          if [ "${{ github.event_name }}" = schedule ]; then rounds=5; else rounds=1; fi
+          for i in $(seq 1 "$rounds"); do
+            python3 snow-alert/check.py state/state.json $test_flag || echo 'check failed'
+            test_flag=''
+            save
+            if [ "$i" -lt "$rounds" ]; then sleep 290; fi
+          done
