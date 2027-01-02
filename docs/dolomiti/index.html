@@ -140,6 +140,10 @@ dialog::backdrop { background: var(--shade); backdrop-filter: blur(3px); }
 .pano { overflow-x: auto; border-radius: 12px; background: var(--snow-soft); }
 .pano img { height: min(45vh, 420px); width: auto; max-width: none; display: block; min-width: 100%; object-fit: cover; }
 .pano .empty { padding: 40px 16px; text-align: center; color: var(--muted); }
+.cam-wrap { position: relative; min-width: 0; }
+.cam-orig { position: absolute; top: 8px; inset-inline-end: 8px; background: rgba(12, 16, 20, .62); color: #fff; font-size: 12px; line-height: 1.4; padding: 4px 10px; border-radius: 999px; text-decoration: none; }
+.cam-orig:hover, .cam-orig:focus-visible { background: rgba(12, 16, 20, .85); text-decoration: underline; }
+.d-orig a { font-size: 14px; font-weight: 500; color: var(--snow); }
 .cam-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
 .cam-tabs button { font-size: 12.5px; padding: 4px 12px; }
 .cam-tabs button[aria-pressed="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
@@ -322,6 +326,13 @@ function camImage(cam) {
   return url ? https(url) : null;
 }
 
+// The camera's own page (live player or panorama viewer); the still image when there is none.
+function camLink(cam, img) {
+  const wp = cam.WebCamProperties || {};
+  const page = [wp.StreamUrl, cam.Streamurl, wp.WebcamUrl, cam.Webcamurl].find(u => u && /^https?:/i.test(u) && !/\.(jpe?g|png|webp)(\?|$)/i.test(u) && !/webcam\.php/i.test(u));
+  return page ? https(page) : img;
+}
+
 // One request for every official Dolomiti Superski webcam; each goes to its nearest ski area.
 async function loadCams() {
   const p = new URLSearchParams({ source: "dss", active: "true", pagesize: "1000", removenullvalues: "true" });
@@ -336,7 +347,7 @@ async function loadCams() {
     let near = null, dist = Infinity;
     for (const a of AREAS) { const d = km(a.lat, a.lon, g.Latitude, g.Longitude); if (d < dist) { dist = d; near = a; } }
     if (dist > 25) continue;
-    per[near.id].push({ title: titleOf(c) || near.name, img, alt: g.Altitude || null, dist });
+    per[near.id].push({ title: titleOf(c) || near.name, img, link: camLink(c, img), alt: g.Altitude || null, dist });
   }
   for (const a of AREAS) state.cams[a.id] = per[a.id].sort((x, y) => x.dist - y.dist).slice(0, 8);
 }
@@ -396,9 +407,10 @@ function camCard(a) {
   const media = cam
     ? `<img src="${esc(cam.img)}" alt="מצלמה חיה: ${esc(cam.title)}" loading="lazy" data-cam="${a.id}" data-idx="${i}">`
     : `<div class="empty">${state.camErr ? "המצלמות לא נטענו. בדקי את החיבור לאינטרנט ולחצי על רענון." : cams ? "לא נמצאה מצלמה פעילה באזור הזה" : "טוען מצלמה…"}</div>`;
-  return `<button class="cam" type="button" data-area="${a.id}">${media}
+  return `<div class="cam-wrap" data-wrap="${a.id}"><button class="cam" type="button" data-area="${a.id}">${media}
     <div class="cap"><div><b>${esc(a.he)}</b><br><span>${esc(cam ? cam.title : a.name)}</span></div>
-    ${wx ? `<div class="temp num">${wmo(wx.code)[1]} ${fmt(wx.temp)}°</div>` : ""}</div></button>`;
+    ${wx ? `<div class="temp num">${wmo(wx.code)[1]} ${fmt(wx.temp)}°</div>` : ""}</div></button>
+    ${cam ? `<a class="cam-orig" href="${esc(cam.link)}" target="_blank" rel="noopener" aria-label="פתיחת המצלמה המקורית: ${esc(cam.title)}">מצלמה מקורית ↗</a>` : ""}</div>`;
 }
 function renderCams() { document.getElementById("cams").innerHTML = AREAS.map(camCard).join(""); }
 
@@ -412,7 +424,7 @@ document.addEventListener("error", e => {
   }
   list.splice(idx, 1);
   state.camPick[id] = 0;
-  const card = document.querySelector(`.cams .cam[data-area="${id}"]`);
+  const card = document.querySelector(`.cams .cam-wrap[data-wrap="${id}"]`);
   if (card) card.outerHTML = camCard(byId[id]);
 }, true);
 
@@ -502,6 +514,8 @@ function renderDetailCam(id) {
   box.innerHTML = cam
     ? `<img src="${esc(cam.img)}" alt="מצלמה חיה: ${esc(cam.title)}" data-cam="${id}" data-idx="${i}">`
     : `<div class="empty">${state.cams[id] ? "לא נמצאה מצלמה פעילה באזור הזה" : "טוען מצלמה…"}</div>`;
+  const orig = document.getElementById("d-orig");
+  if (orig) orig.innerHTML = cam ? `<a href="${esc(cam.link)}" target="_blank" rel="noopener">לפתיחת המצלמה המקורית של ${esc(cam.title)} ↗</a>` : "";
   tabs.innerHTML = cams.length > 1 ? cams.map((c, k) =>
     `<button type="button" data-pick="${k}" aria-pressed="${k === i}">${esc(c.title)}${c.alt ? ` · ${Math.round(c.alt)} מ׳` : ""}</button>`).join("") : "";
   // Panoramas open centred.
@@ -521,6 +535,7 @@ function openDetail(id) {
       <button type="button" id="d-close" aria-label="סגירה">✕ סגירה</button>
     </div>
     <div class="pano" id="d-cam"></div>
+    <div class="d-orig" id="d-orig"></div>
     <div class="cam-tabs" id="d-tabs"></div>
     <div class="d-figs">
       <div class="fig"><div class="k">עכשיו</div><div class="v">${icon} <span class="num">${fmt(w.temp)}°</span></div><div class="s">${cond} · מרגיש כמו <span class="num">${fmt(w.feels)}°</span></div></div>
@@ -542,7 +557,7 @@ function openDetail(id) {
     if (!b) return;
     state.camPick[id] = +b.dataset.pick;
     renderDetailCam(id);
-    const card = document.querySelector(`.cams .cam[data-area="${id}"]`);
+    const card = document.querySelector(`.cams .cam-wrap[data-wrap="${id}"]`);
     if (card) card.outerHTML = camCard(a);
   });
   if (!dlg.open) dlg.showModal();
