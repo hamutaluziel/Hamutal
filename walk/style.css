@@ -147,3 +147,7 @@ input[type=range] { width: 100%; accent-color: var(--ink); margin: 4px 0 0; }
 .hint.warn { color: var(--ink); font-weight: 600; }
 .stats b small { font-size: 13px; font-weight: 500; margin-left: 2px; color: var(--muted); }
 .stats.shelterStats b { white-space: nowrap; }
+.hereBtn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; margin-top: 8px; border: 1px solid var(--ink); background: var(--bg); border-radius: 12px; padding: 12px; font-size: 15px; font-weight: 600; }
+.hereBtn svg { width: 18px; height: 18px; }
+.shel.faint { border-color: #9a9a9a; color: #7a7a7a; width: 14px; height: 14px; font-size: 8px; border-radius: 4px; }
+#homeAddr .chosen { display: none; }

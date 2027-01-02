@@ -14,7 +14,7 @@
 <link rel="icon" href="icon-192.png">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<link rel="stylesheet" href="style.css?v=10">
+<link rel="stylesheet" href="style.css?v=11">
 </head>
 <body>
 <div id="map"></div>
@@ -97,7 +97,7 @@
   <section id="viewResult" hidden>
     <div class="stats" id="resStats"></div>
     <p id="resNote" class="hint"></p>
-    <button class="primary" id="btnStart">Start</button>
+    <button class="primary" id="btnStart">Start walking</button>
     <div class="row">
       <button id="btnAnother">Another route</button>
       <button id="btnGmaps">Google Maps</button>
@@ -147,6 +147,7 @@
     <div class="field">
       <div class="label">Home</div>
       <div class="addrBox" id="homeAddr"></div>
+      <button type="button" class="hereBtn" id="btnHomeHere"><svg viewBox="0 0 24 24"><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.6" class="fill"/></svg>Use my location as home</button>
       <p class="hint" id="homeNow"></p>
     </div>
 
@@ -177,8 +178,8 @@
 <div id="busy" hidden><div class="spin"></div><div id="busyMsg">Building route…</div></div>
 <div id="toast" hidden></div>
 
-<script src="address.js?v=10"></script>
-<script src="router.js?v=10"></script>
-<script src="app.js?v=10"></script>
+<script src="address.js?v=11"></script>
+<script src="router.js?v=11"></script>
+<script src="app.js?v=11"></script>
 </body>
 </html>
