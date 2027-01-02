@@ -1,0 +1,195 @@
+{
+ "fails": 0,
+ "last_alert": {
+  "at": 1798885920,
+  "places": [
+   "ortisei",
+   "resciesa",
+   "cristina",
+   "colraiser",
+   "montepana",
+   "selva",
+   "plandegralba",
+   "dantercepies",
+   "saslong",
+   "pizsella",
+   "seceda",
+   "alpedisiusi",
+   "passosella",
+   "passogardena",
+   "pordoi",
+   "campolongo",
+   "campitello",
+   "colrodella",
+   "canazei",
+   "belvedere",
+   "corvara",
+   "colfosco",
+   "lavilla",
+   "sancassiano",
+   "badia",
+   "boe",
+   "arabba",
+   "portavescovo"
+  ],
+  "status": {
+   "email": 13,
+   "ntfy": "no topic"
+  }
+ },
+ "last_check": {
+  "at": 1798887086,
+  "places": 28,
+  "snowing": [
+   "resciesa",
+   "cristina",
+   "colraiser",
+   "montepana",
+   "selva",
+   "plandegralba",
+   "dantercepies",
+   "saslong",
+   "pizsella",
+   "seceda",
+   "alpedisiusi",
+   "passosella",
+   "passogardena",
+   "pordoi",
+   "campolongo",
+   "campitello",
+   "colrodella",
+   "canazei",
+   "belvedere",
+   "corvara",
+   "colfosco",
+   "lavilla",
+   "sancassiano",
+   "badia",
+   "boe",
+   "arabba",
+   "portavescovo"
+  ],
+  "source": "site"
+ },
+ "last_test_push": {
+  "at": 1798480278,
+  "status": {
+   "email": 6,
+   "ntfy": "no topic"
+  }
+ },
+ "places": {
+  "alpedisiusi": {
+   "last_snow": 1798887086,
+   "started": 1798885920
+  },
+  "arabba": {
+   "last_snow": 1798887086,
+   "started": 1798885920
+  },
+  "badia": {
+   "last_snow": 1798887086,
+   "started": 1798885920
+  },
+  "belvedere": {
+   "last_snow": 1798887086,
+   "started": 1798885920
+  },
+  "boe": {
+   "last_snow": 1798887086,
+   "started": 1798885920
+  },
+  "campitello": {
+   "last_snow": 1798887086,
+   "started": 1798885920
+  },
+  "campolongo": {
+   "last_snow": 1798887086,
+   "started": 1798885920
+  },
+  "canazei": {
+   "last_snow": 1798887086,
+   "started": 1798885920
+  },
+  "colfosco": {
+   "last_snow": 1798887086,
+   "started": 1798885920
+  },
+  "colraiser": {
+   "last_snow": 1798887086,
+   "started": 1798885920
+  },
+  "colrodella": {
+   "last_snow": 1798887086,
+   "started": 1798885920
+  },
+  "corvara": {
+   "last_snow": 1798887086,
+   "started": 1798885920
+  },
+  "cristina": {
+   "last_snow": 1798887086,
+   "started": 1798885920
+  },
+  "dantercepies": {
+   "last_snow": 1798887086,
+   "started": 1798885920
+  },
+  "lavilla": {
+   "last_snow": 1798887086,
+   "started": 1798885920
+  },
+  "montepana": {
+   "last_snow": 1798887086,
+   "started": 1798885920
+  },
+  "ortisei": {
+   "last_snow": 1798886503,
+   "started": 1798885920
+  },
+  "passogardena": {
+   "last_snow": 1798887086,
+   "started": 1798885920
+  },
+  "passosella": {
+   "last_snow": 1798887086,
+   "started": 1798885920
+  },
+  "pizsella": {
+   "last_snow": 1798887086,
+   "started": 1798885920
+  },
+  "plandegralba": {
+   "last_snow": 1798887086,
+   "started": 1798885920
+  },
+  "pordoi": {
+   "last_snow": 1798887086,
+   "started": 1798885920
+  },
+  "portavescovo": {
+   "last_snow": 1798887086,
+   "started": 1798885920
+  },
+  "resciesa": {
+   "last_snow": 1798887086,
+   "started": 1798885920
+  },
+  "sancassiano": {
+   "last_snow": 1798887086,
+   "started": 1798885920
+  },
+  "saslong": {
+   "last_snow": 1798887086,
+   "started": 1798885920
+  },
+  "seceda": {
+   "last_snow": 1798887086,
+   "started": 1798885920
+  },
+  "selva": {
+   "last_snow": 1798887086,
+   "started": 1798885920
+  }
+ }
+}
