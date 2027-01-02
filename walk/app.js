@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '9';
+const APP_VERSION = '10';
 // Never fail silently: show any unexpected error on screen.
 window.addEventListener('error', e => { try { errorToast('Error: ' + (e.message || e)); } catch {} });
 window.addEventListener('unhandledrejection', e => { try { errorToast('Error: ' + ((e.reason && e.reason.message) || e.reason)); } catch {} });
