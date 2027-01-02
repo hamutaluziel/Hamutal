@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '8';
+const APP_VERSION = '9';
 // Never fail silently: show any unexpected error on screen.
 window.addEventListener('error', e => { try { errorToast('Error: ' + (e.message || e)); } catch {} });
 window.addEventListener('unhandledrejection', e => { try { errorToast('Error: ' + ((e.reason && e.reason.message) || e.reason)); } catch {} });
@@ -188,6 +188,13 @@ async function orsRoute(pts, bigRadius) {
 // ---------- geocoding ----------
 const TA_VIEWBOX = '34.74,32.16,34.90,32.03';
 async function geocode(q, near) {
+  // 1) the municipal Tel Aviv-Yafo address list (offline, tolerant of spelling and word order)
+  try {
+    await AddressSearch.load('addresses.json?v=' + APP_VERSION);
+    const local = AddressSearch.search(q, 6);
+    if (local.length) return local;
+  } catch (e) { console.warn('address list unavailable', e); }
+  // 2) OpenStreetMap / openrouteservice, for places outside the municipal list
   const num = (q.match(/\d+/) || [])[0];
   const tryNominatim = async (text) => {
     const u = 'https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=8&countrycodes=il&accept-language=en&viewbox=' + TA_VIEWBOX + '&q=' + encodeURIComponent(text);
