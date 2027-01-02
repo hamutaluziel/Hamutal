@@ -404,8 +404,9 @@ const Router = (() => {
     const toEnd = reach(t, target + 500);
     // the first hop (from the door) and the last (to the finish) may be longer when no shelter is close
     const fromStart = reach(s, Math.max(HOP_MAX, target * 0.45));
-    const nearestFrom = d => Math.min(...cand.map(v => d.get(v) ?? Infinity));
-    const startHop = Math.max(HOP_MAX, nearestFrom(fromStart) + 150), endHop = Math.max(HOP_MAX, nearestFrom(toEnd) + 150);
+    // at least three shelters to choose from at the door and at the finish
+    const kthFrom = (d, k) => cand.map(v => d.get(v) ?? Infinity).sort((a, b) => a - b)[Math.min(k, cand.length - 1)];
+    const startHop = Math.max(HOP_MAX, kthFrom(fromStart, 2) + 60), endHop = Math.max(HOP_MAX, kthFrom(toEnd, 2) + 60);
     for (const v of nodes) {
       const lim = v === s ? startHop : HOP_MAX;
       const d = v === s ? fromStart : reach(v, lim + 20);
@@ -424,7 +425,9 @@ const Router = (() => {
         // long walks may come back to a shelter passed earlier (not one of the last 6): figure-eights
         // through the area where shelters are dense, instead of long stretches where there are none
         const recent = new Set(seq.slice(-6));
-        const opts = nb.get(cur).filter(([o, d]) => !recent.has(o) && (!seen.has(o) || allowRevisit) && isSh.has(o) && (d >= HOP_MIN || cur === s) && (toEnd.get(o) ?? Infinity) + len + d <= target * 1.12);
+        // late in the walk, the first shelter may be passed again on the way back to the door
+        const homeward = o => o === seq[1] && len > target * 0.6;
+        const opts = nb.get(cur).filter(([o, d]) => (homeward(o) || (!recent.has(o) && (!seen.has(o) || allowRevisit))) && isSh.has(o) && (d >= HOP_MIN || cur === s) && (toEnd.get(o) ?? Infinity) + len + d <= target * 1.12);
         if (!opts.length) break;
         // prefer ~550 m hops that move away from shelters already used (spread out, no doubling back)
         const segDist = (px, py, a, b) => { const ax = G.x[a], ay = G.y[a], dx = G.x[b] - ax, dy = G.y[b] - ay, L2 = dx * dx + dy * dy; const t = L2 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / L2)) : 0; return Math.hypot(ax + dx * t - px, ay + dy * t - py); };
