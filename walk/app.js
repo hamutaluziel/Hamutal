@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '7';
+const APP_VERSION = '8';
 // Never fail silently: show any unexpected error on screen.
 window.addEventListener('error', e => { try { errorToast('Error: ' + (e.message || e)); } catch {} });
 window.addEventListener('unhandledrejection', e => { try { errorToast('Error: ' + ((e.reason && e.reason.message) || e.reason)); } catch {} });
@@ -15,7 +15,7 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('walk.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem('walk.' + k, JSON.stringify(v)); } catch (e) { console.warn(e); } },
 };
-const settings = Object.assign({ orsKey: '', home: null, km: 8, green: 1 }, store.get('settings', {}));
+const settings = Object.assign({ orsKey: '', home: null, km: 8, green: 1, shelters: false }, store.get('settings', {}));
 const saveSettings = () => store.set('settings', settings);
 let history = store.get('history', []); // [{t, km, pts:[[lat,lng],...]}]
 const HIST_MAX = 40;
@@ -294,6 +294,23 @@ async function poolMap(items, n, fn) {
 const plan = { S: null, E: null, target: 0, queue: [], shown: [], current: null, batches: 0, mode: 'plan' };
 
 const GRAPH_URL = 'graph.json?v=' + APP_VERSION;
+// Public shelters from the Tel Aviv-Yafo municipal GIS (see make_shelters.py)
+let shelterData = null, shelterLoading = null;
+function loadShelters() {
+  if (shelterData) return Promise.resolve(shelterData);
+  if (!shelterLoading) shelterLoading = fetch('shelters.json?v=' + APP_VERSION).then(r => { if (!r.ok) throw new Error('shelters ' + r.status); return r.json(); }).then(j => {
+    const list = j.shelters.map(a => ({ lat: a[0], lng: a[1], type: a[2], label: j.types[a[2]], addr: a[3], addrEn: a[4], name: a[5], hours: a[6], notes: a[7], accessible: !!a[8] }));
+    shelterData = { list, source: j.source, updated: j.updated };
+    Router.setShelters(list);
+    return shelterData;
+  }).catch(e => { shelterLoading = null; throw e; });
+  return shelterLoading;
+}
+async function ensureShelters() {
+  const d = await loadShelters();
+  if (!Router.hasShelters || (Router.ready && !Router.sheltersSnapped)) Router.setShelters(d.list);
+  return d;
+}
 let graphFailed = false;
 async function localBatch(S, E, target) {
   if (graphFailed) return null;
@@ -304,10 +321,13 @@ async function localBatch(S, E, target) {
     const d = Router.direct(S, E);
     if (d && d.dist >= target * 0.95) { d.direct = true; return [d]; }
   }
-  setBusy(true, 'Finding a winding route through parks and paths…');
+  if (settings.shelters) {
+    try { await ensureShelters(); } catch (e) { throw new UserError('Couldn’t load the shelter list. Check your connection, or turn off “Shelter every 500–700 m”.'); }
+  }
+  setBusy(true, settings.shelters ? 'Finding a route past public shelters…' : 'Finding a winding route through parks and paths…');
   await new Promise(r => setTimeout(r, 30));
   const res = await Router.build(S, E, target, {
-    shapeWaypoints, makeShapes, count: 9, salt: plan.batches++, factor: store.get('factorLocal', 1.35),
+    shapeWaypoints, makeShapes, count: 9, shelters: !!settings.shelters, salt: plan.batches++, factor: store.get('factorLocal', 1.35),
     histEdgesFrom: () => history.length ? Router.edgesNear(history.map(h => h.pts)) : null,
   });
   if (res && res.length) store.set('factorLocal', store.get('factorLocal', 1.35) * 0.7 + res[0].factor * 0.3);
@@ -376,7 +396,17 @@ function showRoute(r) {
   const s = r.coords[0], e = r.coords[r.coords.length - 1];
   if (dist(s, e) < 60) pin(s, 's', '').addTo(layers.pins);
   else { pin(s, 's', '').addTo(layers.pins); pin(e, 'e', '').addTo(layers.pins); }
+  if (settings.shelters && r.shelters) for (const o of r.shelters.onRoute) shelterMarker(o.shelter).addTo(layers.pins);
   map.fitBounds(L.latLngBounds(ll), { paddingTopLeft: [20, 70], paddingBottomRight: [20, sheetH() + 20], animate: false });
+}
+const esc = t => String(t || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function shelterMarker(sh) {
+  const html = `<b>${esc(sh.label)}${sh.accessible ? ' · accessible' : ''}</b>` +
+    (sh.addrEn ? esc(sh.addrEn) : '') +
+    `<div class="he">${esc(sh.name ? sh.name + ', ' : '')}${esc(sh.addr)}</div>` +
+    (sh.hours ? `<div class="he">${esc(sh.hours)}</div>` : '') +
+    (sh.notes ? `<div class="he">${esc(sh.notes)}</div>` : '');
+  return L.marker([sh.lat, sh.lng], { icon: L.divIcon({ className: '', html: '<div class="shel">S</div>', iconSize: [18, 18], iconAnchor: [9, 9] }), zIndexOffset: 500 }).bindPopup(html, { maxWidth: 260 });
 }
 const sheetH = () => document.getElementById('sheet').offsetHeight;
 
@@ -496,6 +526,9 @@ const finishAddr = addrBox($('#finishAddr'));
 const planKm = stepper($('#planKm'), settings.km);
 const finishKm = stepper($('#finishKm'), 2);
 
+function renderSwitches() { $$('.switch[data-switch=shelters]').forEach(b => b.setAttribute('aria-pressed', settings.shelters ? 'true' : 'false')); }
+$$('.switch[data-switch=shelters]').forEach(b => b.onclick = () => { settings.shelters = !settings.shelters; saveSettings(); renderSwitches(); });
+renderSwitches();
 $$('.tabs button').forEach(b => b.onclick = () => {
   $$('.tabs button').forEach(x => x.classList.toggle('on', x === b));
   $('#tabPlan').hidden = b.dataset.tab !== 'plan';
@@ -546,7 +579,14 @@ $('#btnBuildFinish').onclick = () => run(async () => {
 });
 
 function presentRoute(r) {
-  const cells = [
+  if (settings.shelters && !r.shelters && Router.hasShelters) r.shelters = Router.shelterGaps(r.coords);
+  const sh = settings.shelters ? r.shelters : null;
+  const cells = sh ? [
+    [fmtKm(r.dist), 'km'],
+    [String(sh.count), 'shelters'],
+    [Math.round(sh.maxGap) + '<small>m</small>', 'longest gap'],
+    [r.paths != null ? Math.round(r.paths * 100) + '%' : '–', 'paths'],
+  ] : [
     [fmtKm(r.dist), 'km'],
     [Math.round(r.newShare * 100) + '%', 'new'],
     [r.paths != null ? Math.round(r.paths * 100) + '%' : '–', 'paths'],
@@ -558,8 +598,16 @@ function presentRoute(r) {
   if (r.direct && r.dist > target * 1.05) note = `The shortest way there is already ${fmtKm(r.dist)} km, more than you asked for, so this is it.`;
   else if (r.direct) note = 'This is the direct way there.';
   else if (Math.abs(r.dist - target) / target > 0.08) note = `Came out at ${fmtKm(r.dist)} km instead of ${fmtKm(target)}. Try “Another route”.`;
-  if (!history.length) note += (note ? ' ' : '') + 'Routes you start are remembered, so future ones favour streets you haven’t walked.';
+  if (sh) {
+    const endsOnly = sh.count >= 2 && sh.inner <= 720 && Math.max(sh.firstGap, sh.lastGap) === sh.maxGap;
+    if (sh.maxGap > 720 && endsOnly) note += (note ? ' ' : '') + `The nearest public shelter is ${Math.round(sh.firstGap)} m from the start${sh.lastGap > 720 ? ` and ${Math.round(sh.lastGap)} m from the finish` : ''}. Between those, there’s one at least every ${Math.round(sh.inner)} m.`;
+    else if (sh.maxGap > 720) note += (note ? ' ' : '') + `Longest stretch without a shelter: ${Math.round(sh.maxGap)} m. There are few public shelters around here; try “Another route”, a shorter distance, or starting closer to Neve Dan, Neve Sharet or Tzahala.`;
+    else note += (note ? ' ' : '') + `A public shelter at least every ${Math.round(sh.maxGap)} m. Tap a shelter on the map for its address and how to get in.`;
+  } else if (settings.shelters) note += (note ? ' ' : '') + 'Shelter info isn’t available for this route.';
+  else if (!history.length) note += (note ? ' ' : '') + 'Routes you start are remembered, so future ones favour streets you haven’t walked.';
   $('#resNote').textContent = note;
+  $('#resNote').classList.toggle('warn', !!(sh && sh.maxGap > 720));
+  if (sh) $('#resStats').classList.add('shelterStats'); else $('#resStats').classList.remove('shelterStats');
   view('Result');
   showRoute(r);
 }
@@ -635,6 +683,7 @@ function onLivePos(p) {
   if (pr.d < 45) { live.progress = Math.max(live.progress, pr.along); live.idx = pr.i; live.off = 0; }
   else if (p.acc < 60) live.off++;
   $('#offRoute').hidden = live.off < 2;
+  updateLiveShelter(p);
   $('#liveLeft').textContent = fmtKm(Math.max(0, total - live.progress));
   $('#liveDone').textContent = fmtKm(live.progress);
   $('#liveTo').textContent = fmtKm(dist(p, live.route.coords[live.route.coords.length - 1]));
@@ -652,7 +701,23 @@ async function wakeLock(on) {
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && live.watch != null) wakeLock(true); });
 
+let liveShelterTarget = null;
+function updateLiveShelter(p) {
+  const el = $('#liveShelter');
+  if (!shelterData || !Router.hasShelters) { el.hidden = true; return; }
+  const n = Router.nearestShelter(p);
+  if (!n) { el.hidden = true; return; }
+  liveShelterTarget = n.shelter;
+  el.innerHTML = `Nearest shelter · ${Math.round(n.dist / 10) * 10} m<small>${esc(n.shelter.label)} · ${esc(n.shelter.addrEn || n.shelter.addr)} · tap for walking directions</small>`;
+  el.hidden = false;
+}
+document.getElementById('liveShelter').addEventListener('click', () => {
+  const t = liveShelterTarget; if (!t) return;
+  const from = lastPos ? '&origin=' + lastPos.lat.toFixed(6) + ',' + lastPos.lng.toFixed(6) : '';
+  window.open('https://www.google.com/maps/dir/?api=1&travelmode=walking' + from + '&destination=' + t.lat.toFixed(6) + ',' + t.lng.toFixed(6), '_blank');
+});
 function startLive(r) {
+  ensureShelters().then(() => { if (lastPos) updateLiveShelter(lastPos); }).catch(() => {});
   prepLive(r); live.arrived = false;
   view('Live');
   if (live.watch != null) navigator.geolocation.clearWatch(live.watch);
@@ -714,7 +779,8 @@ function renderSettings() {
 }
 $('#setKey').addEventListener('input', () => { settings.orsKey = $('#setKey').value.trim(); saveSettings(); });
 function openSettings() {
-  $('#ver').textContent = 'Version ' + APP_VERSION; renderSettings(); $('#settings').hidden = false; }
+  $('#ver').textContent = 'Version ' + APP_VERSION;
+  loadShelters().then(d => { $('#shelterSrc').textContent = `Shelters: ${d.list.length} public shelters from the ${d.source}${d.updated ? ', updated ' + d.updated.split(' ')[0] : ''}. Check the municipality or Home Front Command in an emergency.`; }).catch(() => {}); renderSettings(); $('#settings').hidden = false; }
 $('#btnSettings').onclick = openSettings;
 $('#btnCloseSettings').onclick = () => run(async () => {
   await homeBox.ensure();

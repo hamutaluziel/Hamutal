@@ -14,7 +14,7 @@
 <link rel="icon" href="icon-192.png">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<link rel="stylesheet" href="style.css?v=7">
+<link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
 <div id="map"></div>
@@ -64,6 +64,9 @@
         <div class="stepper" id="planKm" data-step="0.5" data-min="1" data-max="30"></div>
       </div>
 
+      <button type="button" class="switch" data-switch="shelters" aria-pressed="false">
+        <span class="swText"><b>Shelter every 500–700 m</b><span>Route passes a public shelter at least every ~700 m</span></span><span class="swKnob"></span>
+      </button>
       <button class="primary" id="btnBuildPlan">Build route</button>
     </div>
 
@@ -83,6 +86,9 @@
         <div class="addrBox" id="finishAddr" hidden></div>
       </div>
 
+      <button type="button" class="switch" data-switch="shelters" aria-pressed="false">
+        <span class="swText"><b>Shelter every 500–700 m</b><span>Route passes a public shelter at least every ~700 m</span></span><span class="swKnob"></span>
+      </button>
       <button class="primary" id="btnBuildFinish">Build route from here</button>
     </div>
   </section>
@@ -110,6 +116,7 @@
         <div><b id="liveTo">–</b><span>km to finish, straight line</span></div>
       </div>
     </div>
+    <button type="button" id="liveShelter" hidden></button>
     <div id="offRoute" hidden>You’ve left the route.</div>
     <div class="row">
       <button id="btnReroute">Reroute from here</button>
@@ -162,6 +169,7 @@
         <button id="btnClearHist" class="danger">Clear</button>
       </div>
     </div>
+    <p class="hint" id="shelterSrc"></p>
     <p class="hint" id="ver"></p>
   </div>
 </div>
@@ -169,7 +177,7 @@
 <div id="busy" hidden><div class="spin"></div><div id="busyMsg">Building route…</div></div>
 <div id="toast" hidden></div>
 
-<script src="router.js?v=7"></script>
-<script src="app.js?v=7"></script>
+<script src="router.js?v=8"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>
