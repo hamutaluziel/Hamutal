@@ -131,5 +131,18 @@ const AddressSearch = (() => {
     }
     return out;
   }
-  return { load, search, get ready() { return !!data; } };
+  // the closest municipal address to a point (for "use my location")
+  function nearest(lat, lng) {
+    if (!data) return null;
+    const kx = 111320 * Math.cos(lat * Math.PI / 180), ky = 110540;
+    let best = null;
+    for (const st of data) for (const n of st.nums) {
+      const d = Math.hypot((n[2] - lng) * kx, (n[1] - lat) * ky);
+      if (!best || d < best.dist) best = { dist: d, st, n };
+    }
+    if (!best) return null;
+    const enName = best.st.en ? title(best.st.en) : '';
+    return { dist: best.dist, label: (enName ? enName + ' ' + best.n[0] + ' · ' : '') + best.st.he + ' ' + best.n[0] };
+  }
+  return { load, search, nearest, get ready() { return !!data; } };
 })();

@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '10';
+const APP_VERSION = '11';
 // Never fail silently: show any unexpected error on screen.
 window.addEventListener('error', e => { try { errorToast('Error: ' + (e.message || e)); } catch {} });
 window.addEventListener('unhandledrejection', e => { try { errorToast('Error: ' + ((e.reason && e.reason.message) || e.reason)); } catch {} });
@@ -407,13 +407,13 @@ function showRoute(r) {
   map.fitBounds(L.latLngBounds(ll), { paddingTopLeft: [20, 70], paddingBottomRight: [20, sheetH() + 20], animate: false });
 }
 const esc = t => String(t || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-function shelterMarker(sh) {
+function shelterMarker(sh, faint) {
   const html = `<b>${esc(sh.label)}${sh.accessible ? ' · accessible' : ''}</b>` +
     (sh.addrEn ? esc(sh.addrEn) : '') +
     `<div class="he">${esc(sh.name ? sh.name + ', ' : '')}${esc(sh.addr)}</div>` +
     (sh.hours ? `<div class="he">${esc(sh.hours)}</div>` : '') +
     (sh.notes ? `<div class="he">${esc(sh.notes)}</div>` : '');
-  return L.marker([sh.lat, sh.lng], { icon: L.divIcon({ className: '', html: '<div class="shel">S</div>', iconSize: [18, 18], iconAnchor: [9, 9] }), zIndexOffset: 500 }).bindPopup(html, { maxWidth: 260 });
+  return L.marker([sh.lat, sh.lng], { icon: L.divIcon({ className: '', html: `<div class="shel${faint ? ' faint' : ''}">S</div>`, iconSize: [18, 18], iconAnchor: [9, 9] }), zIndexOffset: faint ? 400 : 500 }).bindPopup(html, { maxWidth: 260 });
 }
 const sheetH = () => document.getElementById('sheet').offsetHeight;
 
@@ -609,7 +609,8 @@ function presentRoute(r) {
     const endsOnly = sh.count >= 2 && sh.inner <= 720 && Math.max(sh.firstGap, sh.lastGap) === sh.maxGap;
     if (sh.maxGap > 720 && endsOnly) note += (note ? ' ' : '') + `The nearest public shelter is ${Math.round(sh.firstGap)} m from the start${sh.lastGap > 720 ? ` and ${Math.round(sh.lastGap)} m from the finish` : ''}. Between those, there’s one at least every ${Math.round(sh.inner)} m.`;
     else if (sh.maxGap > 720) note += (note ? ' ' : '') + `Longest stretch without a shelter: ${Math.round(sh.maxGap)} m. There are few public shelters around here; try “Another route”, a shorter distance, or starting closer to Neve Dan, Neve Sharet or Tzahala.`;
-    else note += (note ? ' ' : '') + `A public shelter at least every ${Math.round(sh.maxGap)} m. Tap a shelter on the map for its address and how to get in.`;
+    else note += (note ? ' ' : '') + `A public shelter at least every ${Math.round(sh.maxGap)} m. Tap a shelter for its address and how to get in.`;
+    note += ' Walk it with “Start walking” to see every shelter and the nearest one; Google Maps can only show up to 9 of them, as stops.';
   } else if (settings.shelters) note += (note ? ' ' : '') + 'Shelter info isn’t available for this route.';
   else if (!history.length) note += (note ? ' ' : '') + 'Routes you start are remembered, so future ones favour streets you haven’t walked.';
   $('#resNote').textContent = note;
@@ -627,21 +628,34 @@ $('#btnAnother').onclick = () => run(async () => {
 $('#btnBack').onclick = () => { stopLive(); view('Plan'); };
 
 // ---------- Google Maps ----------
-function gmapsUrl(coords, from) {
+// Google Maps takes at most 9 stops (3 when opened in a phone browser) and can't show shelters on its own,
+// so in shelter mode the stops are the shelters themselves, evenly spread along the route
+function gmapsUrl(coords, from, shelterStops) {
   const pts = coords;
   const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + dist(pts[i - 1], pts[i]));
   const total = cum[cum.length - 1];
   const at = f => { const d = total * f; let i = cum.findIndex(c => c >= d); if (i < 0) i = pts.length - 1; return pts[i]; };
   const s = from || pts[0], e = pts[pts.length - 1];
-  const wps = [0.25, 0.5, 0.75].map(at);
+  let wps = [0.25, 0.5, 0.75].map(at);
+  if (shelterStops && shelterStops.length) {
+    const cand = shelterStops.filter(o => dist(o.shelter, s) > 80 && dist(o.shelter, e) > 80);
+    const n = Math.min(9, cand.length);
+    wps = Array.from({ length: n }, (_, i) => cand[Math.round(i * (cand.length - 1) / Math.max(1, n - 1))].shelter);
+    wps = wps.filter((p, i) => i === 0 || p !== wps[i - 1]);
+  }
   const f = p => p.lat.toFixed(6) + ',' + p.lng.toFixed(6);
   return 'https://www.google.com/maps/dir/?api=1&travelmode=walking&origin=' + f(s) + '&destination=' + f(e) + '&waypoints=' + encodeURIComponent(wps.map(f).join('|'));
 }
-$('#btnGmaps').onclick = () => { if (plan.current) window.open(gmapsUrl(plan.current.coords), '_blank'); };
+function openGmaps(coords, from, stops) {
+  if (settings.shelters && stops && stops.length) toast('In Google Maps the stops are shelters (up to 9). To see every shelter, walk with “Start walking” in this app.', 6000);
+  window.open(gmapsUrl(coords, from, settings.shelters ? stops : null), '_blank');
+}
+$('#btnGmaps').onclick = () => { const r = plan.current; if (r) openGmaps(r.coords, null, r.shelters && r.shelters.onRoute); };
 $('#btnGmapsLive').onclick = () => {
   if (!live.route) return;
   const rest = live.route.coords.slice(Math.max(0, live.idx));
-  window.open(gmapsUrl(rest.length > 1 ? rest : live.route.coords, lastPos), '_blank');
+  const stops = live.route.shelters ? live.route.shelters.onRoute.filter(o => o.along > live.progress + 30) : null;
+  openGmaps(rest.length > 1 ? rest : live.route.coords, lastPos, stops);
 };
 
 // ---------- live tracking ----------
@@ -723,8 +737,19 @@ document.getElementById('liveShelter').addEventListener('click', () => {
   const from = lastPos ? '&origin=' + lastPos.lat.toFixed(6) + ',' + lastPos.lng.toFixed(6) : '';
   window.open('https://www.google.com/maps/dir/?api=1&travelmode=walking' + from + '&destination=' + t.lat.toFixed(6) + ',' + t.lng.toFixed(6), '_blank');
 });
+function showNearbyShelters(r) {
+  if (!shelterData) return;
+  if (!layers.nearSh) layers.nearSh = L.layerGroup().addTo(map);
+  layers.nearSh.clearLayers();
+  const onRoute = new Set((r.shelters ? r.shelters.onRoute : []).map(o => o.shelter));
+  const samples = resample(r.coords, 100).map(toLL);
+  for (const sh of shelterData.list) {
+    if (onRoute.has(sh) && settings.shelters) continue;            // already drawn, bold
+    if (samples.some(p => dist(p, sh) < 350)) shelterMarker(sh, true).addTo(layers.nearSh);
+  }
+}
 function startLive(r) {
-  ensureShelters().then(() => { if (lastPos) updateLiveShelter(lastPos); }).catch(() => {});
+  ensureShelters().then(() => { if (lastPos) updateLiveShelter(lastPos); showNearbyShelters(r); }).catch(() => {});
   prepLive(r); live.arrived = false;
   view('Live');
   if (live.watch != null) navigator.geolocation.clearWatch(live.watch);
@@ -735,6 +760,7 @@ function startLive(r) {
   $('#liveLeft').textContent = fmtKm(r.dist); $('#liveDone').textContent = '0.00'; $('#liveTo').textContent = '–';
 }
 function stopLive() {
+  if (layers.nearSh) layers.nearSh.clearLayers();
   if (live.watch != null) navigator.geolocation.clearWatch(live.watch);
   live.watch = null; live.route = null; wakeLock(false);
 }
@@ -773,6 +799,16 @@ $('#btnReroute').onclick = () => run(async () => {
 $('#btnLocate').onclick = () => run(async () => { const p = await getPosition(); map.setView([p.lat, p.lng], 16); });
 
 // ---------- settings ----------
+$('#btnHomeHere').onclick = () => run(async () => {
+  setBusy(true, 'Finding your location…');
+  const p = await getPosition();
+  let label = 'My location';
+  try { await AddressSearch.load('addresses.json?v=' + APP_VERSION); const n = AddressSearch.nearest(p.lat, p.lng); if (n && n.dist < 80) label = 'My location, near ' + n.label; } catch {}
+  homeBox.set({ label, lat: p.lat, lng: p.lng });
+  settings.home = { label, lat: p.lat, lng: p.lng }; saveSettings();
+  $('#homeNow').textContent = 'Saved: ' + label;
+  map.setView([p.lat, p.lng], 16);
+});
 const homeBox = addrBox($('#homeAddr'), v => { if (v) { settings.home = { label: v.label, lat: v.lat, lng: v.lng }; saveSettings(); $('#homeNow').textContent = 'Saved: ' + v.label; } });
 const setKm = stepper($('#setKm'), settings.km, v => { settings.km = v; saveSettings(); });
 let histShown = false;
