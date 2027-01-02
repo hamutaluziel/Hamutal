@@ -10,8 +10,8 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;700&display=swap">
-<link rel="stylesheet" href="style.css?v=33">
-<script type="module" src="app.js?v=33"></script>
+<link rel="stylesheet" href="style.css?v=34">
+<script type="module" src="app.js?v=34"></script>
 </head>
 <body>
 
@@ -47,6 +47,7 @@
     <div class="viewer" id="viewer" data-history="no">
       <div class="stage waiting" tabindex="0" role="application"></div>
       <p class="cam-status" id="cam-status" role="status"></p>
+      <a class="orig cam-orig" id="cam-page" target="_blank" rel="noopener" hidden>Original camera ↗</a>
       <div class="over">
         <button type="button" id="zoom" aria-pressed="false" aria-label="Zoom in"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
         <button type="button" id="full" aria-label="Full screen"><svg viewBox="0 0 24 24"><path class="out" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><path class="in" d="m5 5 14 14M19 5 5 19"/></svg></button>

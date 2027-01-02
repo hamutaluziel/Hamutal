@@ -40,7 +40,8 @@ const cards = [
     img.style.objectPosition = `${cam.look * 100}% 50%`;
     img.onerror = () => { img.style.opacity = 0; }; img.onload = () => { img.style.opacity = 1; };
     const now = make('span'); const snow = make('span');
-    $('#grid').append(make('li', {}, make('a', { href: `#${id}` }, make('span', { className: 'pic' }, img), make('b', { textContent: p.name }), now, snow)));
+    const orig = cam.page ? [make('a', { className: 'orig', href: cam.page, target: '_blank', rel: 'noopener', textContent: 'Original camera ↗', title: `Open the original camera: ${cam.title}` })] : [];
+    $('#grid').append(make('li', {}, make('a', { href: `#${id}` }, make('span', { className: 'pic' }, img), make('b', { textContent: p.name }), now, snow), ...orig));
     return { id, cam, img, now, snow };
   }),
   ...REST.map((p) => {
@@ -117,6 +118,9 @@ function pictures() {
 const viewer = createViewer($('#viewer'), { onFull: (on) => $('#full').setAttribute('aria-label', on ? 'Close full screen' : 'Full screen') });
 function showCam(cam) {
   viewer.setCam(cam);
+  const page = $('#cam-page');
+  page.hidden = !cam.page;
+  if (cam.page) { page.href = cam.page; page.title = `Open the original camera: ${cam.title}`; }
   [...$('#tabs').children].forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.cam === cam.id)));
 }
 function drawPlace() {
@@ -206,7 +210,7 @@ setInterval(tick, 60e3);
 document.addEventListener('visibilitychange', tick);
 
 // Safari can hold on to an old page. When a newer one is out, load it.
-const VERSION = 33;
+const VERSION = 34;
 async function newer() {
   try {
     const v = +(await (await fetch(`version.txt?${Date.now()}`, { cache: 'no-store' })).text());

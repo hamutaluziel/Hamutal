@@ -18,7 +18,13 @@ main { max-width: 1320px; margin-inline: auto; padding: calc(env(safe-area-inset
 .notice { margin-top: 10px; color: var(--soft); } .notice button { text-decoration: underline; text-underline-offset: .18em; min-height: 44px; color: var(--k); }
 #home h2 { margin: 40px 0 16px; }
 .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 14px; }
+.grid li { position: relative; }
 .grid a { display: grid; text-decoration: none; line-height: 1.35; }
+.grid a.orig { position: absolute; top: 8px; left: 8px; display: inline-block; background: #fff; color: #111; font-size: 12px; line-height: 1; padding: 7px 9px; }
+.grid a.orig:hover, .cam-orig:hover { text-decoration: underline; text-underline-offset: .18em; }
+.cam-orig { position: absolute; left: 12px; top: 12px; z-index: 2; display: inline-flex; align-items: center; height: 44px; padding: 0 14px; background: #fff; color: #111; font-size: 15px; text-decoration: none; }
+.full .cam-orig { top: calc(env(safe-area-inset-top) + 12px); }
+.cam-orig:not([hidden]) ~ .cam-status:not(:empty), .cam-status:not(:empty):has(~ .cam-orig:not([hidden])) { padding-top: 68px; }
 .pic { aspect-ratio: 1; overflow: hidden; background: #eee; margin-bottom: 10px; } .pic img { width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0; transition: opacity .25s; }
 .grid b { font-size: 1.125rem; letter-spacing: -.01em; }
 .some::before { content: ""; display: inline-block; width: 10px; height: 10px; background: var(--c); margin-right: 7px; } .none { color: var(--soft); }
